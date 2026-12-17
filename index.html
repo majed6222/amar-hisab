@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="আমার হিসাব"><meta name="theme-color" content="#b8f5d0" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#123c26" media="(prefers-color-scheme:dark)"><meta name="robots" content="noindex">
-<title>আমার হিসাব</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="মাজেদের হিসাব"><meta name="theme-color" content="#b8f5d0" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#123c26" media="(prefers-color-scheme:dark)"><meta name="robots" content="noindex">
+<title>মাজেদের হিসাব</title>
 <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0c0d0c);--ink:light-dark(#0c0d0c,#f4f6f4);--dim:light-dark(#565b57,#a5aca7);--line:light-dark(#dfe3e0,#2b2f2c);--soft:light-dark(#f2f4f2,#191c1a);--mint:light-dark(#b8f5d0,#123c26);--mk:light-dark(#0c0d0c,#b8f5d0);--bar:light-dark(#62d493,#b8f5d0);--bad:light-dark(#b3261e,#ff9d94)}
@@ -59,7 +59,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
 .card{background:var(--bg);color:var(--ink);border-radius:14px;padding:12px 14px}
 </style>
 <div id="setup"><div>
- <h1 style="font-size:34px;line-height:1.1">আমার হিসাব</h1>
+ <h1 style="font-size:34px;line-height:1.1">মাজেদের<br>হিসাব</h1>
  <p style="margin-top:10px">সংযোগ কোডটা বসান। দুই ফোনে একই কোড দিলে দুটোই আপনার গুগল শিটের সাথে সিংক থাকবে।</p>
  <label class="sm" style="display:block;margin-top:18px">সংযোগ কোড<textarea id="code" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/…/exec#…"></textarea></label>
  <button class="pri" id="join" style="margin-top:10px">সংযোগ করুন</button><p id="joinE" role="alert" style="margin-top:10px;font-weight:600"></p>
@@ -72,7 +72,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
  <p class="sm" style="margin-top:10px">"Anyone" মানে লিংকটা খোলা যায়, কিন্তু গোপন কোড ছাড়া কোনো ডেটা দেয় না। কোডটা পাসওয়ার্ডের মতো রাখুন।</p></details>
 </div></div>
 <header id="top"><div class="wrap">
- <div class="row sp"><div class="row"><h1 style="font-size:20px">আমার হিসাব</h1><button id="sync" aria-live="polite"></button></div>
+ <div class="row sp"><div class="row"><h1 style="font-size:20px;line-height:1.15">মাজেদের<br>হিসাব</h1><button id="sync" aria-live="polite"></button></div>
   <div class="row" style="gap:0"><button class="ar" id="prev" aria-label="আগের মাস">‹</button><span id="mon"></span><button class="ar" id="next" aria-label="পরের মাস">›</button></div></div>
  <div id="sum">
  <p style="margin-top:8px">এই মাসে মোট খরচ</p>
@@ -569,7 +569,7 @@ render();
 {const B=$('sync');let k='';
  Store.onStatus((x,d)=>{k=x??k;const n=Store.pending();B.textContent=!Store.linked()?'':k==='busy'?'সিংক হচ্ছে…':k==='key'?'কোড মিলছে না':k==='fail'?'সিংক হয়নি':k==='off'?(n?n+'টি অপেক্ষায়':'অফলাইন'):n?n+'টি অপেক্ষায়':'সিংক আছে';if(k==='key'&&x)toast('সংযোগ কোড বদলে গেছে। হিসাব পাতার সেটিংস থেকে আবার যুক্ত করুন।');if(x==='fail'&&d)toast('সিংক হয়নি: '+d);caps()});
  Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].err.message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
- const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;const mic=Recorder.ok();$('lng').hidden=!Voice.live()||mic;$('aiT').textContent=`উন্নত মাইক: ${mic?'চালু':'বন্ধ'}। বোঝার AI: ${ai?'চালু':'বন্ধ'}।`+(mic&&ai?'':' শিটের "আমার হিসাব" মেনু থেকে কী বসালে দুই ফোনেই চালু হবে।')};
+ const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;const mic=Recorder.ok();$('lng').hidden=!Voice.live()||mic;$('aiT').textContent=`উন্নত মাইক: ${mic?'চালু':'বন্ধ'}। বোঝার AI: ${ai?'চালু':'বন্ধ'}।`+(mic&&ai?'':' শিটের "মাজেদের হিসাব" মেনু থেকে কী বসালে দুই ফোনেই চালু হবে।')};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
   Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… থেমে থেমে বলতে পারেন। শেষ হলে মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});
