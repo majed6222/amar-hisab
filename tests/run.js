@@ -103,4 +103,23 @@ test('several entries in one sentence', () => {
   assert.equal(read('১০ তারিখে ওষুধ দেড় হাজার টাকা'), 'E1500Medicine@Cash@10'); assert.equal(read('সিটি ব্যাংক থেকে ক্যাশ তুললাম ৫ হাজার টাকা'), 'T5000@City Bank@17'); assert.equal(read('আজ কেমন গেল'), '');
 });
 
+test('English as iPhone dictation writes it', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, I = { t: 'I' };
+  const cfg = { cats: { Salary: I, Bonus: I, Food: E, Transportation: E, Mother: E, Medicine: E, Doctor: E, 'Electricity Bill': E, 'Internet Bill': E, 'Mobile Recharge': E, Shopping: E, Apparel: E, Others: { t: 'B' } }, accts: { Cash: {}, Bkash: {}, 'City Bank': {}, 'Southeast Bank Limited': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
+  const read = (s, now = new Date(2026, 11, 17)) => m.exports.read(s, cfg, now).map(t => [t.k + t.m, t.c, t.a + (t.b ? '>' + t.b : ''), t.d.slice(5)].join('/') + (t.unsure ? '?' : '')).join(' ');
+  for (const [s, want] of [ // 17 December 2026 is a Thursday
+    ['Rickshaw 80 taka. Lunch 250 taka. Medicine 300 taka.', 'E80/Transportation/Cash/12-17 E250/Food/Cash/12-17 E300/Medicine/Cash/12-17'],
+    ['Rickshaw 80 lunch 250 medicine 300', 'E80/Transportation/Cash/12-17 E250/Food/Cash/12-17 E300/Medicine/Cash/12-17'],
+    ['Doctor 1000 taka last Friday', 'E1000/Doctor/Cash/12-11'], ['Doctor 1000 taka last Thursday', 'E1000/Doctor/Cash/12-10'], ['Lunch 200 on Monday', 'E200/Food/Cash/12-14'],
+    ['Two days ago bus fare 40 taka', 'E40/Transportation/Cash/12-15'], ['Day before yesterday tea 30 taka', 'E30/Food/Cash/12-15'], ['A week ago shopping 1200 taka', 'E1200/Shopping/Cash/12-10'],
+    ['Electricity bill 1500 taka on 10 December', 'E1500/Electricity Bill/Cash/12-10'], ['Electricity bill 1500 taka December 10th', 'E1500/Electricity Bill/Cash/12-10'], ['On the 5th internet bill 700', 'E700/Internet Bill/Cash/12-05'], ['December 10 lunch 250', 'E250/Food/Cash/12-10'],
+    ['Breakfast 60 taka', 'E60/Food/Cash/12-17'], ['Groceries five hundred taka', 'E500/Food/Cash/12-17'], ['Shopping two thousand three hundred and fifty taka', 'E2350/Shopping/Cash/12-17'], ['Medicine twenty-five taka', 'E25/Medicine/Cash/12-17'], ['Lunch a hundred taka', 'E100/Food/Cash/12-17'],
+    ['Lunch Tk 250, Uber $200', 'E250/Food/Cash/12-17 E200/Transportation/Cash/12-17'], ['Lunch Tk. 250 by bKash', 'E250/Food/Bkash/12-17'], ['Lunch 250 taka B cash', 'E250/Food/Bkash/12-17'],
+    ['Salary received 22,000 taka City Bank', 'I22000/Salary/City Bank/12-17'], ['Transfer 5000 taka to bKash from City Bank', 'T5000//City Bank>Bkash/12-17'], ['Withdraw 5000 taka from Southeast Bank to cash', 'T5000//Southeast Bank Limited>Cash/12-17'],
+    ['Lunch 250 taka tomorrow', 'E250/Food/Cash/12-17?'], ['Shopping 900 last week', 'E900/Shopping/Cash/12-17?'], ['Lunch 250 taka yesterday rickshaw 80 taka', 'E250/Food/Cash/12-17? E80/Transportation/Cash/12-16?'], ['How much did I spend', ''],
+    ['নভেম্বরের ১০ তারিখে ওষুধ ৩০০ টাকা', 'E300/Medicine/Cash/11-10'], ['বিকাশে নিলাম সিটি ব্যাংক থেকে ২০০০ টাকা', 'T2000//City Bank>Bkash/12-17']
+  ]) assert.equal(read(s), want, s);
+assert.equal(read('৩১ তারিখে চা ৩০ টাকা', new Date(2026, 2, 5)), 'E30/Food/Cash/01-31'); assert.equal(read('tea 30 taka on the 31st', new Date(2026, 4, 2)), 'E30/Food/Cash/03-31'); return '31 sentences';
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();

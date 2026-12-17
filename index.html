@@ -177,14 +177,19 @@ const FR={'দেড়':1.5,'আড়াই':2.5},MU={'শ':100,'শো':100,'
 for(const o of [FR,MU,U])for(const k in o)o[k.normalize('NFC')]=o[k];
 const MON=[['জানুয়ারি','january','jan'],['ফেব্রুয়ারি','february','feb'],['মার্চ','march','mar'],['এপ্রিল','april','apr'],['মে','may'],['জুন','june','jun'],['জুলাই','july','jul'],['আগস্ট','অগাস্ট','august','aug'],['সেপ্টেম্বর','september','sep'],['অক্টোবর','october','oct'],['নভেম্বর','november','nov'],['ডিসেম্বর','december','dec']].map(a=>a.map(s=>s.normalize('NFC')));
 const WD=['রবি','সোম','মঙ্গল','বুধ','বৃহস্পতি','শুক্র','শনি'];
-const CAT=[['Transportation',/রিকশা|রিক্সা|সিএনজি|বাস ভাড়া|বাসে|ভাড়া|উবার|যাতায়াত|গাড়ি|পাঠাও|টেম্পু|ট্রেন|transport|rickshaw|uber|cng|fare/],['Food Panda',/ফুডপান্ডা|ফুড পান্ডা|foodpanda|food panda/],['Mobile Recharge',/রিচার্জ|ফ্লেক্সি|মোবাইল বিল|recharge/],['Internet Bill',/ইন্টারনেট|ওয়াইফাই|ডিশ|internet|wifi/],['Electricity Bill',/বিদ্যুৎ|কারেন্ট|ইলেক্ট্রিসিটি|electric/],['Medicine',/ওষুধ|ঔষধ|মেডিসিন|medicine/],['Doctor',/ডাক্তার|ডক্টর|doctor/],['Mother',/আম্মু|আম্মা|মাকে|মায়ের|mother/],['Wife',/বউকে|ওয়াইফ|স্ত্রী|wife/],['Gift',/গিফট|উপহার|gift/],['Apparel',/কাপড়|জামা|শার্ট|প্যান্ট|জুতা|মোজা/],['Beauty',/সেলুন|পার্লার|চুল কাট|salon|saloon/],['Household Supplies',/সাবান|ডিটারজেন্ট|হাউজহোল্ড|household/],['Gym',/জিম|gym/],['Education',/টিউশন|বই|কোর্স|স্কুল|education/],['Food',/খাবার|খাওয়া|নাস্তা|বাজার|লাঞ্চ|ডিনার|বার্গার|চা|মাছ|মাংস|ফল|বিস্কিট|চাল|দুধ|ডিম|ইফতার|মিষ্টি|কেক|রেস্টুরেন্ট|food|lunch|dinner|grocer/],['Shopping',/শপিং|কেনাকাটা|কিনলাম|কিনেছি|shopping/]];
+const CAT=[['Transportation',/রিকশা|রিক্সা|সিএনজি|বাস ভাড়া|বাসে|ভাড়া|উবার|যাতায়াত|গাড়ি|পাঠাও|টেম্পু|ট্রেন|transport|rick ?sha|riksha|\buber\b|\bcng\b|\bfare\b|\b(?:bus|train|taxi|cab|pathao|launch ticket|petrol|fuel|octane)\b/],['Food Panda',/ফুডপান্ডা|ফুড পান্ডা|foodpanda|food panda/],['Mobile Recharge',/রিচার্জ|ফ্লেক্সি|মোবাইল বিল|recharge|top ?up|flexi ?load|mobile bill|phone bill/],['Internet Bill',/ইন্টারনেট|ওয়াইফাই|ডিশ|internet|wifi|wi-fi|broadband|dish bill/],['Electricity Bill',/বিদ্যুৎ|কারেন্ট|ইলেক্ট্রিসিটি|electric|current bill/],['Medicine',/ওষুধ|ঔষধ|মেডিসিন|medicine|\b(?:medication|pharmacy|tablets?|syrup)\b/],['Doctor',/ডাক্তার|ডক্টর|doctor|\b(?:hospital|medical test|clinic)\b/],['Mother',/আম্মু|আম্মা|মাকে|মায়ের|mother|\b(?:mom|mum|ammu|amma)\b/],['Wife',/বউকে|ওয়াইফ|স্ত্রী|wife/],['Gift',/গিফট|উপহার|gift/],['Apparel',/কাপড়|জামা|শার্ট|প্যান্ট|জুতা|মোজা|\b(?:clothes|shirts?|t-shirts?|pants?|shoes?|dress|socks)\b/],['Beauty',/সেলুন|পার্লার|চুল কাট|salon|saloon|haircut|hair cut|parlou?r/],['Household Supplies',/সাবান|ডিটারজেন্ট|হাউজহোল্ড|household|\b(?:soap|detergent|cleaner|bulb)\b/],['Gym',/জিম|gym/],['Education',/টিউশন|বই|কোর্স|স্কুল|education|\b(?:tuition|books?|course|school)\b/],['Food',/খাবার|খাওয়া|নাস্তা|বাজার|লাঞ্চ|ডিনার|বার্গার|চা|মাছ|মাংস|ফল|বিস্কিট|চাল|দুধ|ডিম|ইফতার|মিষ্টি|কেক|রেস্টুরেন্ট|food|lunch|dinner|grocer|breakfast|restaurant|\b(?:snacks?|tea|coffee|fruits?|fish|meat|beef|chicken|mutton|rice|eggs?|milk|burgers?|biscuits?|bread|cakes?|sweets?|vegetables?|iftar|juice|water|noodles|biryani|bazar|bazaar)\b/],['Shopping',/শপিং|কেনাকাটা|কিনলাম|কিনেছি|shopping/]];
 const ICAT=[['Salary',/বেতন|স্যালারি|salary/],['Bonus',/বোনাস|bonus/],['Commission',/কমিশন|commission/],['Fiverr',/ফাইভার|fiverr/],['Side Hustle',/সাইড|side hustle/],['Business',/ব্যবসা|business/],['Interest Income',/মুনাফা|ইন্টারেস্ট|interest/],['Gift',/গিফট|উপহার/]];
-const ACC=[['Southeast Bank Limited',/সাউথ ?ইস্ট|south ?east/],['City Bank',/সিটি(?: ব্যাংক)?|city(?: bank)?|ব্যাংক|কার্ডে/],['Bkash',/বিকাশ|bkash/],['Cash',/ক্যাশ|নগদ|cash/]];
+const ACC=[['Southeast Bank Limited',/সাউথ ?ইস্ট|south ?east/],['City Bank',/সিটি(?: ব্যাংক)?|\bcity(?: bank)?\b|ব্যাংক|কার্ডে|\b(?:bank|card)\b/],['Bkash',/বিকাশ|\bb[ -]?kash\b|\bb[ -]cash\b|\b[bv]ikash\b/],['Cash',/ক্যাশ|নগদ|\bcash\b/]];
 for(const L of [CAT,ICAT,ACC])for(const r of L)r[1]=new RegExp(r[1].source.normalize('NFC'),'i');
 const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const digits=s=>s.normalize('NFC').toLowerCase().replace(/[০-৯]/g,c=>c.charCodeAt(0)-0x9e6).replace(/(\d),(?=\d)/g,'$1');
+const EN='one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen'.split('|'),TY='twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety'.split('|');
+const RT=new RegExp('\\b('+TY.join('|')+')(?:[ -]('+EN.slice(0,9).join('|')+'))?\\b','g'),RU=new RegExp('\\b('+EN.join('|')+')\\b','g');
+/* English as a phone writes it: full stops, "Tk 500", "$80", "two hundred and fifty". */
+const english=s=>s.replace(/\b(tk|taka|bdt)\.(?=\s*\d)/g,'$1').replace(/[.!?](?=\s|$)/g,',').replace(RT,(m,a,b)=>(TY.indexOf(a)+2)*10+(b?EN.indexOf(b)+1:0)).replace(RU,m=>EN.indexOf(m)+1).replace(/\ba (?=hundred|thousand|lakh)/g,'1 ').replace(/\b(hundred|thousand)s? and (?=\d)/g,'$1 ')
+ .replace(/(?:\b(?:tk|taka|bdt)|[৳$])\s*(\d+(?:\.\d+)?)(?:\s*(?:taka|tk)\b)?/g,(m,n,i,all)=>/\d\s*$/.test(all.slice(0,i))?m:n+' taka');
 function words(s){ // number words -> digits
- const t=s.split(/(\s+|[,।;])/),out=[];let i=0;
+ s=english(s); const t=s.split(/(\s+|[,।;])/),out=[];let i=0;
  const one=w=>{if(/^\d+(\.\d+)?$/.test(w))return{v:+w,d:1};if(w in U)return{v:U[w]};if(w in FR)return{v:FR[w],f:1};
   let m=w.match(/^(\d+(?:\.\d+)?)(শো|শত|শ|k|হাজার|লাখ)$/);if(m)return{v:m[1]*MU[m[2]],m:MU[m[2]]};
   m=w.match(/^(.+?)(শো|শত|শ)$/);if(m&&((m[1] in U)||(m[1] in FR)))return{v:(U[m[1]]??FR[m[1]])*100,m:100};return null};
@@ -196,24 +201,29 @@ function words(s){ // number words -> digits
    else{const b=n&&one(n);if(!b||!last||b.d&&b.v>=last||b.v>=last)break;cur+=b.v;last=b.m||0;if(b.m>=1e3){tot+=cur;cur=0}j+=2}}
   out.push(String(tot+cur));i=j}
  return out.join('')}
-function date(s,now){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()),cut=r=>{s=s.replace(r,' ')};let f=false,m;
- const mon=MON.map(a=>a.join('|')).join('|');
- if(m=s.match(new RegExp('(\\d{1,2})(?:ই|শে|লা|রা|ঠা|th|st|nd|rd)?\\s*(?:তারিখ\\s*)?('+mon+')(?:ের|তে|ে)?(?=\\s|$|[,।])'))){const k=MON.findIndex(a=>a.includes(m[2]));d.setMonth(k,+m[1]);if(d>now)d.setFullYear(d.getFullYear()-1);f=true;cut(m[0])}
- else if(m=s.match(/(\d{1,2})(?:ই|শে|লা|রা|ঠা)?\s*তারিখ(?:ে|ের)?/)){d.setDate(+m[1]);if(d>now)d.setMonth(d.getMonth()-1,+m[1]);f=true;cut(m[0])}
- else if(m=s.match(/(\d+)\s*দিন আগে/)){d.setDate(d.getDate()-m[1]);f=true;cut(m[0])}
- else if(/গত ?পরশু|পরশু/.test(s)){d.setDate(d.getDate()-2);f=true;cut(/গত ?পরশু(দিন)?|পরশু(দিন)?/)}
- else if(/গত ?কাল|কালকে|yesterday/.test(s)){d.setDate(d.getDate()-1);f=true;cut(/গত ?কাল(কে)?|কালকে|yesterday/)}
- else if(/আজ(কে)?|today/.test(s)){f=true;cut(/আজ(কে)?(?=\s|$)|today/)}
- else{const w=WD.findIndex(x=>new RegExp(x.normalize('NFC')+'বার').test(s));if(w>=0){d.setDate(d.getDate()-((d.getDay()-w+7)%7));f=true;cut(new RegExp('(গত\\s*)?'+WD[w].normalize('NFC')+'বার(ে)?'))}}
- return{s,d:iso(d),f}}
+const EWD=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+function date(s,now){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()),cut=r=>{s=s.replace(r,' ')};let f=false,q=false,m;
+ const mon=MON.map(a=>a.join('|')).join('|'),set=(n,k)=>{d.setDate(1);d.setMonth(k);d.setDate(n);if(d>now)d.setFullYear(d.getFullYear()-1);f=true;cut(m[0])},dayOk=n=>n>=1&&n<=31,mi=w=>MON.findIndex(a=>a.includes(w));
+ if((m=s.match(new RegExp('(?:^|[^\\d])(\\d{1,2})(?:ই|শে|লা|রা|ঠা|th|st|nd|rd)?\\s*(?:তারিখ\\s*|of\\s+)?('+mon+')(?:ের|তে|ে)?(?=\\s|$|[,।])')))&&dayOk(+m[1]))set(+m[1],mi(m[2]));
+ else if((m=s.match(new RegExp('(?:^|\\s)('+mon+')(?:ের|এর)?\\s+(\\d{1,2})(?:ই|শে|লা|রা|ঠা|th|st|nd|rd)?(?:\\s*তারিখ(?:ে|ের)?)?(?=\\s|$|[,।])(?!\\s*(?:টাকা|taka|tk))')))&&dayOk(+m[2]))set(+m[2],mi(m[1]));
+ else if((m=s.match(/(\d{1,2})(?:ই|শে|লা|রা|ঠা)?\s*তারিখ(?:ে|ের)?|\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/))&&dayOk(+(m[1]||m[2]))){const n=+(m[1]||m[2]),k=d.getMonth();d.setDate(n);for(let j=1;d>now||d.getDate()!==n;j++){d.setFullYear(now.getFullYear(),now.getMonth()-j,1);d.setDate(n)}f=true;cut(m[0])}
+ else if(m=s.match(/(\d+)\s*(?:দিন আগে|days? ago)/)){d.setDate(d.getDate()-m[1]);f=true;cut(m[0])}
+ else if(m=s.match(/\b(\d+|a) weeks? ago/)){d.setDate(d.getDate()-7*(+m[1]||1));f=true;cut(m[0])}
+ else if(/গত ?পরশু|পরশু|day before yesterday/.test(s)){d.setDate(d.getDate()-2);f=true;cut(/গত ?পরশু(দিন)?|পরশু(দিন)?|(the )?day before yesterday/)}
+ else if(/গত ?কাল|কালকে|yesterday|last night/.test(s)&&!/আগামী/.test(s)){d.setDate(d.getDate()-1);f=true;cut(/গত ?কাল(কে)?|কালকে|yesterday|last night/)}
+ else if(/আজ(কে)?|\btoday\b|\btonight\b|this morning/.test(s)){f=true;cut(/আজ(কে)?(?=\s|$)|\btoday\b|\btonight\b|this morning/)}
+ else{let w=WD.findIndex(x=>new RegExp(x.normalize('NFC')+'বার').test(s)),last=/গত/.test(s);if(w<0){w=EWD.findIndex(x=>new RegExp('\\b'+x+'\\b').test(s));last=/\blast\b/.test(s);q=/\bnext\b/.test(s)}
+  if(w>=0){const b=(d.getDay()-w+7)%7;d.setDate(d.getDate()-(b||(last?7:0)));f=true;cut(new RegExp('(গত\\s*)?'+WD[w].normalize('NFC')+'বার(ে)?|\\b(?:(?:last|on|this|next)\\s+)*'+EWD[w]+'\\b'))}}
+ if(!f&&/tomorrow|(?:last|next) (?:week|month|year)|months? ago|আগামী|গত (?:সপ্তাহ|মাস|বছর)/.test(s))q=true;
+ return{s,d:iso(d),f,q}}
 /* Several amounts in one breath, with no "আর" between them. */
-const NF=s=>s.normalize('NFC'),UNIT=NF('(?:টি|টা(?!কা)|খানা|কেজি|কেজির|গ্রাম|লিটার|পিস|প্যাকেট|ডজন|হালি|জন|দিন|মাস|বার|বছর|তারিখ|ই|শে|লা|রা|ঠা|%|kg|gb|জিবি|এমবি|'+MON.map(a=>a.join('|')).join('|')+')');
-const VERB=new RegExp(NF('^(?:খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|দিসি|গেছে|গেল|লাগছে|লেগেছে|লাগলো|পেয়েছি|পেলাম|পাইছি|পাইসি|পাইলাম|কিনলাম|কিনেছি|কিনছি|নিলাম|নিয়েছি|আয়|ইনকাম|দিয়ে)$')),ACW=new RegExp(NF('^(?:বিকাশ|বিকাশে|ক্যাশ|ক্যাশে|নগদ|নগদে|সিটি|সাউথইস্ট|ব্যাংক|ব্যাংকে|কার্ডে|থেকে|bkash|cash|city|bank)$'));
-function amounts(p){const l=[...p.matchAll(/(\d+(?:\.\d+)?)(\s*(?:টাকা(?:র|য়)?|taka|tk|৳|\/-))?/g)].map(m=>({i:m.index,e:m.index+m[0].length,tk:!!m[2]})).filter(m=>m.tk||!new RegExp('^\\s*'+UNIT).test(p.slice(m.e))&&!/[a-z]$/.test(p.slice(0,m.i)));return l.some(m=>m.tk)?l.filter(m=>m.tk):l}
+const NF=s=>s.normalize('NFC'),UNIT=NF('(?:টি|টা(?!কা)|খানা|কেজি|কেজির|গ্রাম|লিটার|পিস|প্যাকেট|ডজন|হালি|জন(?!্য)|দিন|মাস|বার(?=\\s|$)|বছর|তারিখ|(?:ই|শে|লা|রা|ঠা)(?=\\s|$)|%|kg|gb|জিবি|এমবি|(?:days?|weeks?|st|nd|rd|th|pcs|pieces?|litres?|liters?|people|months?)\\b|'+MON.map(a=>a.join('|')).join('|')+')');
+const VERB=new RegExp(NF('^(?:খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|দিসি|গেছে|গেল|লাগছে|লেগেছে|লাগলো|পেয়েছি|পেলাম|পাইছি|পাইসি|পাইলাম|কিনলাম|কিনেছি|কিনছি|নিলাম|নিয়েছি|আয়|ইনকাম|দিয়ে|paid|spent|received|only)$')),ACW=new RegExp(NF('^(?:বিকাশ|বিকাশে|ক্যাশ|ক্যাশে|নগদ|নগদে|সিটি|সাউথইস্ট|ব্যাংক|ব্যাংকে|কার্ডে|থেকে|bkash|cash|city|bank|southeast|card|from|by|via|with|using|in)$'));
+function amounts(p){const l=[...p.matchAll(/(\d+(?:\.\d+)?)(\s*(?:টাকা(?:র|য়)?|taka|tk|৳|\/-))?/g)].map(m=>({i:m.index,e:m.index+m[0].length,tk:!!m[2]})).filter(m=>m.tk||!new RegExp('^\\s*'+UNIT).test(p.slice(m.e))&&!/[a-z]$/.test(p.slice(0,m.i))&&!(p.slice(m.i,m.e).trim().length<3&&new RegExp('(?:^|\\s)(?:'+MON.map(a=>a.join('|')).join('|')+')(?:ের|এর)?\\s+$').test(p.slice(0,m.i))));return l.some(m=>m.tk)?l.filter(m=>m.tk):l}
 function split(p,now){const A=amounts(p);if(A.length<2)return[{p}];
  const bare=s=>date(s,now).s.split(/\s+/).filter(w=>w&&!VERB.test(w)&&!ACW.test(w)).length,n=A.length,pre=bare(p.slice(0,A[0].i)),post=bare(p.slice(A[n-1].e)),cut=[];let u=false;
  const head=(g,acc)=>{const t=g.split(/(\s+)/);let k=0;while(k<t.length&&(!t[k].trim()||VERB.test(t[k])||acc&&ACW.test(t[k])))k++;return t.slice(0,k).join('').length};
- for(let j=0;j<n-1;j++){const s=A[j].e,g=p.slice(s,A[j+1].i),move=/তুল|ট্রান্সফার|পাঠা/.test(g);
+ for(let j=0;j<n-1;j++){const s=A[j].e,g=p.slice(s,A[j+1].i),move=/তুল|ট্রান্সফার|পাঠা|transfer|withdr/.test(g);if(pre&&/[a-z]/.test(g)&&date(g,now).f)u=true;
   if(pre)cut.push(s+head(g,!move));
   else if(post)cut.push(A[j+1].i);
   else if(j===0){const t=g.split(/(\s+)/),v=t.findIndex(w=>VERB.test(w));if(v>=0)cut.push(s+t.slice(0,v+1).join('').length);else{u=true;cut.push(s+(t.find(w=>w.trim())?g.search(/\S/)+g.trim().split(/\s+/)[0].length:g.length))}}
@@ -226,13 +236,13 @@ function read(raw,cfg,now=new Date()){
  let carry=null;const out=[];
  for(const{p,u:guess}of parts.flatMap(p=>split(p,now))){const D=date(p,now);if(D.f)carry=D.d;let t=D.s,am=amounts(t),m=t.match(amt)||(am.length&&t.slice(am[am.length-1].i).match(/(\d+(?:\.\d+)?)/))||[...t.matchAll(/(\d+(?:\.\d+)?)/g)].pop();if(!m||!(+m[1]>0))continue;
   t=t.replace(m[0],' ');const multi=guess||amounts(t).some(x=>+t.slice(x.i).match(/^[\d.]+/)[0]>=20);
-  const ac=[];for(const[n,r]of ACC){const x=t.match(r);if(x&&cfg.accts[n]){if(n==='City Bank'&&ac.length&&/^ব্যাংক$/.test(x[0]))continue;ac.push([x.index,n]);t=t.replace(r,c=>' '.repeat(c.length))}}
+  const ac=[];for(const[n,r]of ACC){const x=t.match(r);if(x&&cfg.accts[n]){if(n==='City Bank'&&ac.length&&/^(?:ব্যাংক|bank|card)$/.test(x[0])){t=t.replace(r,c=>' '.repeat(c.length));continue}const L=t.slice(0,x.index),Z=t.slice(x.index+x[0].length);ac.push([/\bfrom\s*$/.test(L)||/^\s*থেকে/.test(Z)?-1:/\b(?:to|into)\s*$/.test(L)?1e6:x.index,n]);t=t.replace(r,c=>' '.repeat(c.length))}}
   let k='E',c='',b='',a;
-  if(ac.length===2&&/থেকে|from|তুল|ট্রান্সফার|পাঠা/.test(t)){k='T';ac.sort((x,y)=>x[0]-y[0]);a=ac[0][1];b=ac[1][1]}
-  else{if(/বেতন|স্যালারি|salary|বোনাস|পেয়েছি|পেলাম|পাইছি|পাইলাম|আয়|ইনকাম|income|জমা হ|দিয়েছে আমাকে|কমিশন/.test(t)&&!/খরচ/.test(t))k='I';
+  if(ac.length===2&&/থেকে|from|তুল|ট্রান্সফার|পাঠা|transfer|withdr|\bmoved?\b|deposit|\batm\b/.test(t)){k='T';ac.sort((x,y)=>x[0]-y[0]);a=ac[0][1];b=ac[1][1]}
+  else{if(/বেতন|স্যালারি|salary|বোনাস|bonus|commission|received|earned|got paid|credited|পেয়েছি|পেলাম|পাইছি|পাইলাম|আয়|ইনকাম|income|জমা হ|দিয়েছে আমাকে|কমিশন/.test(t)&&!/খরচ/.test(t))k='I';
    const h=(k==='I'?ICAT:CAT).find(([n,r])=>cfg.cats[n]&&r.test(t));const nm=Object.keys(cfg.cats).find(n=>n!=='Others'&&(cfg.cats[n].t===k||cfg.cats[n].t==='B')&&t.includes(n.toLowerCase()));c=h?h[0]:nm||'';a=ac[0]?.[1]}
-  const n=t.replace(/(^|\s)(টাকা|বাবদ|খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|গেছে|গেল|লাগছে|লেগেছে|পেয়েছি|পেলাম|পাইছি|আমার|আমি|থেকে|এ|তে|দিয়ে|ইনকাম|আয়|এক্সপেন্স|ক্যাটাগরি|মোট|তুললাম|তুলেছি)(?=\s|$)/g,' ').replace(/(^|\s)(এ|তে|ে|থেকে|এর|র)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
-  out.push({k,m:+m[1],c:k==='T'?'':c||'Others',a:a||(k==='I'?cfg.set.defI:cfg.set.defE),b,d:D.f?D.d:carry||iso(now),n:k==='T'?'':n,unsure:multi||(k!=='T'&&!c)})}
+  const n=t.replace(/(^|\s)(টাকা|বাবদ|খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|গেছে|গেল|লাগছে|লেগেছে|পেয়েছি|পেলাম|পাইছি|আমার|আমি|থেকে|এ|তে|দিয়ে|ইনকাম|আয়|এক্সপেন্স|ক্যাটাগরি|মোট|তুললাম|তুলেছি|on|at|in|by|via|using|with|the|from|to|for|of|paid|spent|today|taka|tk|only)(?=\s|$)/g,' ').replace(/(^|\s)(on|at|in|by|via|the|from|to|for|of|paid|spent)(?=\s|$)/g,' ').replace(/[$৳,.]+(?=\s|$)/g,' ').replace(/(^|\s)(এ|তে|ে|থেকে|এর|র)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+  out.push({k,m:+m[1],c:k==='T'?'':c||'Others',a:a||(k==='I'?cfg.set.defI:cfg.set.defE),b,d:D.f?D.d:carry||iso(now),n:k==='T'?'':n,unsure:multi||D.q||(k!=='T'&&!c)})}
  return out}
 return{read,words,digits,iso}})();
 if(typeof module!=='undefined')module.exports=P;
