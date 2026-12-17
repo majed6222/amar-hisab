@@ -100,6 +100,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
 .note{background:var(--soft);border-radius:14px;padding:14px;margin-top:12px}
 </style>
 <div class="view on" id="v-home">
+ <section id="prob" hidden></section>
  <section id="due" hidden></section>
  <div class="two">
   <section><h2>দিনে দিনে খরচ</h2><p class="dim sm" id="dayT"></p><div id="days"></div><div class="row sp dim sm"><span>1</span><span id="dayE"></span></div></section>
@@ -146,6 +147,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:end;pa
  <section><div class="row sp"><h2>নিয়মিত বিল</h2><button class="lnk" data-add="recur">যোগ করুন</button></div><div id="recur"></div></section>
  <section><div class="row sp"><h2>সঞ্চয়ের লক্ষ্য</h2><button class="lnk" data-add="goals">যোগ করুন</button></div><div id="goals"></div></section>
  <section><div class="row sp"><h2>ঋণ ও কিস্তি</h2><button class="lnk" data-add="debts">যোগ করুন</button></div><div id="debts"></div></section>
+ <section><h2>মোছা লেনদেন</h2><div id="bin"></div></section>
  <section><h2>সেটিংস</h2>
   <label class="sm" style="display:block;margin-top:12px">হিসাব না বললে খরচ যাবে<select id="defE"></select></label>
   <label class="sm" style="display:block;margin-top:10px">হিসাব না বললে আয় যাবে<select id="defI"></select></label>
@@ -238,10 +240,14 @@ if(typeof module!=='undefined')module.exports=P;
 <script>
 /* Local-first store. The phone always saves here first; the Google Sheet is the shared copy. */
 const Store=(()=>{
- const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
+ const rd=(k,d)=>{const t=localStorage.getItem(k);try{return JSON.parse(t)??d}catch{try{localStorage.setItem(k+'_bad',t)}catch{}return d}},wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
  let link=rd('link',null),base=rd('base',null),out=rd('out',{}),seq=Date.now(),L=[],st=()=>{},err=()=>{},run=null,again=false,timer;
  const post=async(b,l=link)=>{const r=await fetch(l.u,{method:'POST',body:JSON.stringify({key:l.k,...b}),signal:AbortSignal.timeout(90000)});return r.json()};
- const put=(key,o)=>{out[key]={...o,key,seq:++seq};if(!wr('out',out)){delete out[key];throw{code:'quota_exceeded'}}fire();clearTimeout(timer);timer=setTimeout(sync,400)};
+ const pack=v=>v?[v.d,v.k,v.k==='T'?'':v.c||'Others',v.a||'Unassigned',v.k==='T'?v.b||'':'',v.m,String(v.n||'')]:null;
+ /* An entry leaves `out` only when the sheet has confirmed it, or when the person drops it.
+    was = the row as the sheet last showed it; mine = what this phone already sent, in case an answer got lost. */
+ const put=(key,o)=>{const p=out[key];if(o.t==='tx'){if(p){o.was=p.was;o.mine=p.mine}else{const r=base?.tx.find(r=>r[0]===o.id);if(r)o.was=r.slice(1)}}
+  out[key]={...o,key,seq:seq=Math.max(seq+1,Date.now())};if(!wr('out',out)){if(p)out[key]=p;else delete out[key];throw{code:'quota_exceeded'}}fire();clearTimeout(timer);timer=setTimeout(sync,400)};
  const all=()=>{const t={},c=structuredClone(base?.cats||{}),a=structuredClone(base?.accts||{}),d=structuredClone(base?.docs||{});
   (base?.tx||[]).forEach((r,i)=>t[r[0]]={d:r[1],k:r[2],c:r[3],a:r[4],b:r[5],m:r[6],n:r[7],u:i});
   for(const o of Object.values(out)){if(o.t==='tx'){if(o.v)t[o.id]={...o.v,u:o.seq};else delete t[o.id]}else if(o.t==='cat')c[o.id]={...c[o.id],...o.v};else if(o.t==='acct')a[o.id]={...a[o.id],...o.v};else{d[o.kind]??={};if(o.v)d[o.kind][o.id]=o.v;else delete d[o.kind][o.id]}}
@@ -257,14 +263,24 @@ const Store=(()=>{
   else put(c+':'+id,{t:'doc',kind:c,id,v:data&&merge?{...get(p),...data}:data})};
  const db={doc:p=>({get:async()=>snap(p.split('/')[1],get(p)),set:async d=>write(p,d),update:async d=>write(p,d,true),delete:async()=>write(p,null),onSnapshot:f=>{const g=()=>f(snap(p.split('/')[1],get(p)));L.push(g);g()}}),
   collection:c=>({onSnapshot:f=>{const g=()=>f({docs:(c==='months'?Object.entries(months()).map(([k,t])=>snap(k,{t})):Object.entries(V().d[c]||{}).map(([k,v])=>snap(k,v))),metadata:{fromCache:!base}});L.push(g);g()}})};
- async function once(){const ops=Object.values(out).sort((a,b)=>a.seq-b.seq).slice(0,100),r=await post({ops});
+ const ready=o=>!o.err||o.err.kind==='fail'&&Date.now()>=o.err.at,due=()=>Object.values(out).filter(ready).sort((a,b)=>a.seq-b.seq);
+ async function once(){const ops=due().slice(0,100).map(o=>({...o}));
+  for(const o of ops)if(o.t==='tx'){const s=pack(o.v),m=o.mine||[];if(!m.some(x=>JSON.stringify(x)===JSON.stringify(s)))o.mine=out[o.key].mine=[...m,s].slice(-8)}
+  if(ops.length)wr('out',out);
+  const r=await post({ops:ops.map(({err,tries,...o})=>o)});
   if(r.error){const e=new Error(r.error);e.code=r.error;e.detail=r.message;throw e}
-  for(const o of ops)if(out[o.key]?.seq===o.seq)delete out[o.key];
-  const{errors,ok,...b}=r;base=b;wr('base',base);wr('out',out);if(errors?.length)err(errors);fire();return Object.keys(out).length}
+  const{errors=[],ok,...b}=r,bad=Object.fromEntries(errors.map(e=>[e.key,e])),news=[];
+  for(const o of ops){const now=out[o.key];if(!now)continue;const e=bad[o.key];if(!e){if(now.seq===o.seq)delete out[o.key];continue}
+   if(now.seq!==o.seq)continue;const kind=e.kind||'fail',tries=(now.tries||0)+1;now.tries=tries;now.err={kind,message:e.message,cur:e.cur,at:Date.now()+Math.min(36e5,15e3*2**tries)};news.push(now)}
+  wr('out',out);base=b;wr('base',base);fire();if(news.length)err(news);return due().length}
  function sync(){if(!link)return Promise.resolve();if(run){again=true;return run}
-  st('busy');run=(async()=>{try{while(await once()||again)again=false;st('ok')}catch(e){st(navigator.onLine===false||e.name==='TypeError'||e.name==='TimeoutError'?'off':e.code==='key'?'key':'fail',e.detail)}finally{run=null;again=false}})();return run}
+  st('busy');run=(async()=>{try{do{again=false}while(await once()||again);st('ok')}catch(e){st(navigator.onLine===false||e.name==='TypeError'||e.name==='TimeoutError'?'off':e.code==='key'?'key':'fail',e.detail)}finally{run=null;again=false}})();return run}
  const parse=s=>{const m=String(s).trim().match(/^(https?:\/\/\S+\/exec)#([A-Za-z0-9]{20,})$/);return m&&{u:m[1],k:m[2]}};
+ if(typeof addEventListener==='function')addEventListener('storage',e=>{if(e.key==='out'||e.key==='base'){out=rd('out',{});base=rd('base',base);fire()}});
  return{db,sync,parse,pending:()=>Object.keys(out).length,linked:()=>!!link,info:()=>base||{},onStatus:f=>st=f,onErrors:f=>err=f,
+  problems:()=>Object.values(out).filter(o=>o.err),
+  /* mine: write this phone's version over the sheet's. drop: forget this phone's version. retry: send again as it is. */
+  resolve(key,how){const o=out[key];if(!o)return;if(how==='drop')delete out[key];else{if(how==='mine'){if(o.err?.cur)o.was=o.err.cur;else delete o.was;o.mine=[]}delete o.err;o.seq=seq=Math.max(seq+1,Date.now())}wr('out',out);fire();return sync()},
   async connect(s){const l=parse(s);if(!l)throw{code:'format'};const r=await post({ops:[]},l);if(r.error)throw{code:r.error,detail:r.message};const{errors,ok,...b}=r;link=l;base=b;wr('link',l);wr('base',b);fire()},
   forget(){for(const k of['link','base','out'])localStorage.removeItem(k);location.reload()},
   async ai(q){const r=await post({ai:q});if(r.error)throw{code:r.code===429?'rate_limited':r.error};return r.text}}})();
@@ -334,7 +350,11 @@ function render(){
  for(const b of document.querySelectorAll('#nav button'))b.toggleAttribute('aria-current',false),b.dataset.tab===tab&&b.setAttribute('aria-current','page');
  for(const v of document.querySelectorAll('.view'))v.classList.toggle('on',v.id==='v-'+tab);
  if(!ready||!cfg)return;({home,list,budget,report,more})[tab]()}
+const say=v=>!v?'মুছে ফেলা':[KN[v.k],v.k==='T'?an(v.a)+' → '+an(v.b):v.c,tk(v.m),dName(v.d),v.k!=='T'&&an(v.a),v.n].filter(Boolean).join(' · ');
+const unpack=r=>r&&{d:r[0],k:r[1],c:r[2],a:r[3],b:r[4],m:r[5],n:r[6]};
+function problems(){const l=Store.problems();$('prob').hidden=!l.length;$('prob').innerHTML='<h2>শিটে বসেনি</h2><p class="dim sm">এগুলো এই ফোনে রাখা আছে, হারায়নি।</p>'+l.map(o=>{const K=`data-key="${esc(o.key)}"`,c=o.err.kind==='conflict',x=o.t==='tx';return`<div class="note"><p><b>${esc(o.err.message)}</b></p>${x?`<p class="sm">এই ফোনে: ${esc(say(o.v))}</p>`:`<p class="sm">${esc(o.id)}</p>`}${c?`<p class="sm">শিটে: ${esc(say(unpack(o.err.cur)))}</p>`:''}<div class="row wr">${c?`<button class="pri" data-fix="mine" ${K}>এই ফোনেরটা রাখুন</button><button class="sec" data-fix="drop" ${K}>শিটেরটা রাখুন</button>`:`<button class="pri" data-fix="retry" ${K}>আবার চেষ্টা</button>${x&&o.v?`<button class="lnk" data-tx="${esc(o.id)}">বদলান</button>`:''}<button class="lnk" data-fix="drop" ${K}>বাদ দিন</button>`}</div></div>`}).join('')}
 function home(){
+ problems();
  const l=inM(cur),e=sum(l,'E'),i=sum(l,'I'),B=Object.values(cfg.cats).reduce((s,c)=>s+(c.b||0),0),nd=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),now=today(),isNow=now.startsWith(cur),left=isNow?nd-+now.slice(8)+1:0;
  $('big').textContent=tk(e);
  $('trio').innerHTML=[['আয়',tk(i)],['হাতে রইল',tk(i-e)],['জমার হার',i?Math.round((i-e)/i*100)+'%':'—']].map(a=>`<div><span class="sm">${a[0]}</span><b class="num">${a[1]}</b></div>`).join('');
@@ -343,6 +363,7 @@ function home(){
  const ds=Array(nd).fill(0);l.forEach(t=>{if(t.k==='E')ds[+t.d.slice(8)-1]+=t.m});const mx=Math.max(...ds),hi=ds.indexOf(mx);
  $('days').innerHTML=ds.map((v,n)=>`<i class="${n===hi&&mx?'t':''}" style="height:${mx?v/mx*100:0}%" title="${n+1}: ${tk(v)}"></i>`).join('');$('dayE').textContent=nd;
  $('dayT').textContent=mx?`সবচেয়ে বেশি ${hi+1} তারিখে, ${tk(mx)}`:'এই মাসে এখনো কোনো খরচ নেই';
+ if(!(Store.info().ver>=3))setTimeout(()=>{if($('ins')&&!$('old'))$('ins').insertAdjacentHTML('afterbegin','<div class="note" id="old"><p>শিটের স্ক্রিপ্ট পুরোনো। নতুনটা বসালে মোছা লেনদেন ফেরানো আর দুই ফোনের অমিল ধরা কাজ করবে।</p><button class="lnk" data-script>নতুন স্ক্রিপ্ট কপি করুন</button></div>')});
  const g=group(l);$('topc').innerHTML=g.slice(0,6).map(([c,v])=>bar(c,v,g[0][1],tk(v)+` · ${Math.round(v/e*100)}%`,`data-cat="${esc(c)}"`)).join('')||'<p class="dim">কিছু নেই</p>';
  $('last').innerHTML=l.slice(0,6).map(t=>row(t,1)).join('')||'<p class="dim">এই মাসে কিছু লেখা হয়নি। ওপরে বলে শুরু করুন।</p>';
  const ins=[],un=tx.filter(t=>t.a===NOA).length,du=dups();
@@ -374,7 +395,7 @@ function report(){$('yy').textContent=year;const ms=MN.map((n,i)=>{const k=year+
  $('yt').innerHTML=ms.filter(m=>m.l.length).map(m=>`<tr><td>${m.n}</td><td class="num">${tk(m.i)}</td><td class="num">${tk(m.e)}</td><td class="num">${tk(m.i-m.e)}</td></tr>`).join('');
  const g=group(tx.filter(t=>t.d.startsWith(year+'-')));$('yc').innerHTML=g.map(([c,v])=>bar(c,v,g[0][1],`${tk(v)} · ${Math.round(v/E*100)}%`,`data-ycat="${esc(c)}"`)).join('')}
 const emi=d=>{const r=d.rate/1200,n=+d.tenure,P0=+d.amount,e=r?P0*r/(1-(1+r)**-n):P0/n,p=Math.min(+d.paid||0,n);return{e,left:n-p,out:r?e*(1-(1+r)**-(n-p))/r:P0-e*p,next:p<n?(x=>{const t=new Date(x.getFullYear(),x.getMonth()+p,1),q=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();t.setDate(Math.min(x.getDate(),q));return P.iso(t)})(D(d.first)):''}};
-function more(){const b=balances(),T=Object.values(b).reduce((s,x)=>s+x.v,0);
+function more(){$('bin').innerHTML=(Store.info().trash||[]).filter(r=>!byId[r[0]]).slice(0,20).map(r=>{const v=unpack(r.slice(1));return`<div class="tx"><b>${esc(v.k==='T'?an(v.a)+' → '+an(v.b):v.c)} · ${tk(v.m)}</b><button class="lnk" style="grid-row:span 2" data-back="${esc(r[0])}">ফেরান</button><span class="dim sm">${[dName(v.d),v.n].filter(Boolean).map(esc).join(' · ')}</span></div>`}).join('')||'<p class="dim sm">কিছু মুছলে এখানে থাকবে, যেকোনো সময় ফেরানো যাবে।</p>';const b=balances(),T=Object.values(b).reduce((s,x)=>s+x.v,0);
  $('acc').innerHTML=Object.entries(b).map(([a,x])=>`<button class="tx" data-acc="${esc(a)}"><b>${esc(an(a))}</b><span class="num ${x.v<0?'danger':''}">${tk(x.v)}</span><span class="dim sm">${x.n}টি লেনদেন</span></button>`).join('')+`<div class="tx"><b>মোট</b><b class="num">${tk(T)}</b></div>`+(Object.values(b).some(x=>x.v<0)?'<p class="note sm">লাল মানে ওই হিসাব থেকে যত বের হয়েছে তত ঢোকার কথা লেখা নেই। সাধারণত ATM থেকে তোলা বা ব্যাংক থেকে বিকাশে নেওয়া টাকা ট্রান্সফার হিসেবে না লিখলে এমন হয়।</p>':'');
  $('recur').innerHTML=col.recur.map(r=>`<button class="tx" data-col="recur" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="num">${tk(+r.m)}</span><span class="dim sm">প্রতি মাসে ${+r.day} তারিখ · ${esc(r.c)}${r.last===today().slice(0,7)?' · এ মাসে দেওয়া হয়েছে':''}</span></button>`).join('')||'<p class="dim sm">বিদ্যুৎ, ইন্টারনেট, বাসা ভাড়ার মতো বিল যোগ করলে সময়মতো হোমে মনে করিয়ে দেবে।</p>';
  $('goals').innerHTML=col.goals.map(g=>{const L=Math.max(0,g.target-g.saved),dd=D(g.date),n=new Date(),mo=Math.max(1,(dd.getFullYear()-n.getFullYear())*12+dd.getMonth()-n.getMonth());return bar(g.name,+g.saved,+g.target,`${tk(+g.saved)} / ${tk(+g.target)}`,`data-col="goals" data-id="${esc(g.id)}"`)+`<p class="dim sm">${L?`${dName(g.date)}-এর মধ্যে, মাসে ${tk(Math.ceil(L/mo))} লাগবে`:'লক্ষ্য পূরণ হয়েছে'}</p>`}).join('')||'<p class="dim sm">কত টাকা, কবের মধ্যে জমাতে চান লিখুন। মাসে কত রাখতে হবে হিসাব করে দেবে।</p>';
@@ -443,7 +464,7 @@ const keep=()=>{try{localStorage.setItem('draft',$('txt').value)}catch{}};$('txt
 const goTab=t=>{tab=t;try{history.replaceState(null,'','#'+t)}catch{}render();scrollTo(0,0)};
 const filt=o=>{$('q').value='';$('fS').value=o.s||'m';$('fK').value='';shown=80;tab='list';list();$('fC').value=o.c||'';$('fA').value=o.a||'';goTab('list')};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.tab)goTab(d.tab);else if(!cfg)return;else if(d.tx)byId[d.tx]&&edit(raw(byId[d.tx]));else if(d.cat)filt({c:d.cat});else if(d.ycat){filt({c:d.ycat,s:'a'})}else if('un'in d)filt({a:NOA,s:'a'});
+ if(d.tab)goTab(d.tab);else if(!cfg)return;else if(d.fix)Store.resolve(d.key,d.fix);else if(d.back){const r=Store.info().trash.find(x=>x[0]===d.back);if(r)save([{id:r[0],...unpack(r.slice(1))}]).then(ok=>ok&&toast('ফেরানো হয়েছে'))}else if('script'in d)fetch('Code.gs.txt').then(r=>r.text()).then(t=>navigator.clipboard.writeText(t)).then(()=>toast('স্ক্রিপ্ট কপি হয়েছে'),()=>toast('কপি হয়নি, আবার চাপুন'));else if(d.tx)byId[d.tx]&&edit(raw(byId[d.tx]));else if(d.cat)filt({c:d.cat});else if(d.ycat){filt({c:d.ycat,s:'a'})}else if('un'in d)filt({a:NOA,s:'a'});
  else if(d.dup){const t=byId[d.dup];cur=t.d.slice(0,7);filt({c:t.c})}else if(d.mon){cur=d.mon;goTab('home')}
  else if(d.bud)ask(d.bud,F('মাসের বাজেট (০ = বাজেট নেই)','b',cfg.cats[d.bud].b||0,'text',NUM),o=>{setCfg({cats:{[d.bud]:{b:amt(o.b)}}})});
  else if(d.acc)ask(an(d.acc),F('শুরুর ব্যালেন্স (১ জানুয়ারি ২০২৬)','p',cfg.accts[d.acc]?.p||0,'text','autocomplete="off"')+'<button type="button" class="lnk" id="seeA">এই হিসাবের লেনদেন দেখুন</button>',o=>{const v=+P.digits(o.p);if(!isFinite(v))return'অঙ্ক ঠিক করে লিখুন।';setCfg({accts:{[d.acc]:{p:v}}})}),$('seeA').onclick=()=>{dlg.close();filt({a:d.acc,s:'a'})};
@@ -466,7 +487,7 @@ addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','li
 render();
 {const B=$('sync');let k='';
  Store.onStatus((x,d)=>{k=x??k;const n=Store.pending();B.textContent=!Store.linked()?'':k==='busy'?'সিংক হচ্ছে…':k==='key'?'কোড মিলছে না':k==='fail'?'সিংক হয়নি':k==='off'?(n?n+'টি অপেক্ষায়':'অফলাইন'):n?n+'টি অপেক্ষায়':'সিংক আছে';if(k==='key'&&x)toast('সংযোগ কোড বদলে গেছে। হিসাব পাতার সেটিংস থেকে আবার যুক্ত করুন।');if(x==='fail'&&d)toast('সিংক হয়নি: '+d);caps()});
- Store.onErrors(l=>toast('শিটে বসেনি: '+l[0].message));B.onclick=()=>Store.sync();
+ Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
  const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;$('aiT').textContent=ai?'AI চালু আছে।':'AI বন্ধ। শিটের "আমার হিসাব" মেনু থেকে Gemini কী বসালে কথা আরও ভালো বুঝবে, আর iPhone-এর মাইক বাটনও চলবে।'};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});

@@ -2,7 +2,7 @@
  * আমার হিসাব: গুগল শিট আর ফোনের অ্যাপের মাঝের সংযোগ।
  * শিটের Extensions > Apps Script-এ পুরোটা বসান। নিয়ম অ্যাপের প্রথম পাতায় আছে।
  */
-var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data';
+var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data', TRASH = 'App Trash', VER = 3;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('আমার হিসাব')
@@ -40,10 +40,13 @@ function setAi() {
 
 function doGet() { return out_({ ok: true, app: 'amar-hisab' }); }
 function doPost(e) {
-  var q;
-  try { q = JSON.parse(e.postData.contents); } catch (x) { return out_({ error: 'bad' }); }
-  if (!q || q.key !== key_()) return out_({ error: 'key' });
+  var q, raw = String(e && e.postData && e.postData.contents || '');
+  if (raw.length > 4000000) return out_({ error: 'big' });
+  try { q = JSON.parse(raw); } catch (x) { return out_({ error: 'bad' }); }
+  if (!q || typeof q.key !== 'string' || q.key !== key_()) return out_({ error: 'key' });
   if (q.ai) return out_(ai_(q.ai));
+  if (q.ops && !Array.isArray(q.ops)) return out_({ error: 'bad' });
+  if (raw.length > 600000 || (q.ops || []).length > 200) return out_({ error: 'big' });
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return out_({ error: 'busy' });
   try {
@@ -62,6 +65,7 @@ function sh_(n) {
   var s = ss_().getSheetByName(n);
   if (s) return s;
   if (n === TR) { s = ss_().insertSheet(n, ss_().getNumSheets()); s.getRange(1, 1, 1, 6).setValues([['ID', 'Date', 'From', 'To', 'Amount', 'Notes']]); return s; }
+  if (n === TRASH) { s = ss_().insertSheet(n, ss_().getNumSheets()); s.getRange(1, 1, 1, 9).setValues([['Deleted', 'ID', 'Date', 'Type', 'Category', 'Account', 'To', 'Amount', 'Notes']]); return s; }
   if (n === DATA) { s = ss_().insertSheet(n, ss_().getNumSheets()); s.getRange(1, 1, 1, 3).setValues([['Kind', 'ID', 'JSON']]); s.hideSheet(); return s; }
   throw new Error('"' + n + '" নামের ট্যাব পাওয়া যায়নি');
 }
@@ -69,6 +73,8 @@ function tz_() { return ss_().getSpreadsheetTimeZone(); }
 function iso_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()) ? Utilities.formatDate(v, tz_(), 'yyyy-MM-dd') : ''; }
 function day_(s) { return Utilities.parseDate(s, tz_(), 'yyyy-MM-dd'); }
 function txt_(s) { s = String(s == null ? '' : s); return /^[=+\-@']/.test(s) ? "'" + s : s; }
+/* Notes are always stored as text, so "5/12" never turns into a date. */
+function note_(s) { s = String(s == null ? '' : s); return s ? "'" + s : ''; }
 function grid_(s, from, cols) { var n = s.getLastRow() - from + 1; return n > 0 ? s.getRange(from, 1, n, cols).getValues() : []; }
 function blank_(r) { return r.slice(0, 6).every(function (x) { return x === '' || x === null; }); }
 
@@ -88,50 +94,119 @@ function rows_() {
   return { s: s, g: g, last: last };
 }
 
+/* Order matters, because the script can be stopped at any point and the phone then sends the same change again:
+ * check everything, write the id before the row, write the new copy before removing the old one, archive before deleting.
+ * Every step is safe to repeat. A change that fails is reported by key, and the phone keeps it. */
 function apply_(ops) {
   var errs = [], txs = [], i;
+  var bad = function (o, kind, message, cur) { errs.push({ key: o && o.key, kind: kind, message: message, cur: cur }); };
   for (i = 0; i < ops.length; i++) {
     var o = ops[i];
     try {
+      if (!o || !o.id) throw new Error('অসম্পূর্ণ অনুরোধ');
       if (o.t === 'cat') cat_(o.id, o.v); else if (o.t === 'acct') acct_(o.id, o.v);
       else if (o.t === 'doc') doc_(o.kind, o.id, o.v); else if (o.t === 'tx') txs.push(o);
-    } catch (x) { errs.push({ key: o.key, message: String(x.message || x) }); }
+      else throw new Error('অচেনা অনুরোধ');
+    } catch (x) { bad(o, 'bad', String(x.message || x)); }
   }
   if (!txs.length) return errs;
-  var T = rows_(), at = {}, W = sh_(TR), w = grid_(W, 2, 6), wat = {}, del = [], wdel = [], next = T.last + 1, wnext = w.length;
+
+  var L = lists_(), T = rows_(), W = sh_(TR), w = grid_(W, 2, 6), B = sh_(TRASH), bin = grid_(B, 2, 9), at = {}, wat = {}, bat = {}, plan = [];
   T.g.forEach(function (r, n) { if (r[7]) at[r[7]] = n; });
   w.forEach(function (r, n) { if (r[0]) wat[r[0]] = n; });
+  bin.forEach(function (r, n) { if (r[1]) bat[r[1]] = n; });
+
+  // 1. Check. Nothing is written or marked for removal here.
   txs.forEach(function (o) {
+    var v = o.v, have = [], mine = Array.isArray(o.mine) ? o.mine : [];
+    if (at[o.id] !== undefined) have.push(packTx_(T.g[at[o.id]]));
+    if (wat[o.id] !== undefined) have.push(packTr_(w[wat[o.id]]));
+    var want = v ? [v.d, v.k, v.k === 'T' ? '' : v.c || 'Others', v.a || 'Unassigned', v.k === 'T' ? v.b || '' : '', v.m, String(v.n || '')] : null;
+    if (v) { var why = wrong_(v, want, have, L); if (why) return bad(o, 'bad', why); }
+    if (o.was) {
+      var known = [o.was, want].concat(mine).map(function (x) { return JSON.stringify(x); });
+      if (have.length && !have.some(function (h) { return known.indexOf(JSON.stringify(h)) >= 0; })) return bad(o, 'conflict', 'অন্য জায়গা থেকে বদলানো হয়েছে', have[0]);
+      if (!have.length && v && known.slice(2).indexOf('null') < 0) return bad(o, 'conflict', 'অন্য জায়গা থেকে মুছে ফেলা হয়েছে', null);
+    }
+    plan.push({ o: o, want: want, have: have });
+  });
+  if (!plan.length) return errs;
+  same_(T);
+
+  // 2. Write.
+  var next = T.last + 1, wnext = w.length, del = [], wdel = [], bdel = [];
+  plan.forEach(function (p) {
+    var o = p.o, v = p.want, id = o.id, n = at[id], m = wat[id], row;
     try {
-      var v = o.v, n = at[o.id], m = wat[o.id];
-      if (!v || v.k === 'T') { if (n !== undefined) del.push(n); }
-      if (!v || v.k !== 'T') { if (m !== undefined) wdel.push(m); }
-      if (!v) return;
-      if (!/^\d{4}-\d\d-\d\d$/.test(v.d) || !(v.m > 0)) throw new Error('তারিখ বা টাকা ঠিক নেই');
-      if (v.k === 'T') {
-        if (m === undefined) { m = wnext++; wat[o.id] = m; }
-        W.getRange(m + 2, 1, 1, 6).setValues([[o.id, day_(v.d), v.a, v.b, v.m, txt_(v.n)]]);
-        W.getRange(m + 2, 2).setNumberFormat('dd-mmm-yyyy');
+      if (!v) {
+        if (n === undefined && m === undefined) return;
+        var h = p.have[0], q = bat[id] === undefined ? bin.length : bat[id];
+        if (bat[id] === undefined) { bin.push([]); bat[id] = q; }
+        B.getRange(q + 2, 1, 1, 9).setValues([[new Date(), id, day_(h[0]), { E: 'Expense', I: 'Income', T: 'Transfer' }[h[1]] || '', txt_(h[2]), txt_(h[3]), txt_(h[4]), h[5], note_(h[6])]]);
+        if (n !== undefined) del.push(n); if (m !== undefined) wdel.push(m);
         return;
       }
-      var want = [v.d, v.k === 'I' ? 'Income' : 'Expense', v.c, v.a, v.m, v.n || ''], row;
-      if (n === undefined) {
-        n = next++; row = n + FIRST; at[o.id] = n;
-        if (row > T.s.getMaxRows()) T.s.insertRowsAfter(T.s.getMaxRows(), 100);
-        T.s.getRange(row, 1, 1, 6).setValues([[day_(v.d), want[1], txt_(v.c), txt_(v.a), v.m, txt_(v.n)]]);
-        T.s.getRange(row, 1).setNumberFormat('dd-mmm-yyyy');
-        T.s.getRange(row, 8).setValue(o.id);
-        if (!T.s.getRange(row, 7).getFormula()) T.s.getRange(FIRST, 7).copyTo(T.s.getRange(row, 7));
-      } else { // only the cells that changed
-        row = n + FIRST; var old = T.g[n], cur = [iso_(old[0]), old[1], old[2], old[3] || 'Unassigned', old[4], String(old[5])];
-        for (var c = 0; c < 6; c++) if (cur[c] !== want[c]) T.s.getRange(row, c + 1).setValue(c === 0 ? day_(v.d) : c === 4 ? v.m : txt_(want[c]));
+      if (v[1] === 'T') {
+        if (m === undefined) { m = wnext++; wat[id] = m; }
+        W.getRange(m + 2, 1, 1, 6).setValues([[id, day_(v[0]), txt_(v[3]), txt_(v[4]), v[5], note_(v[6])]]);
+        W.getRange(m + 2, 2).setNumberFormat('dd-mmm-yyyy');
+        if (n !== undefined) del.push(n);
+      } else {
+        var type = v[1] === 'I' ? 'Income' : 'Expense';
+        if (n === undefined) {
+          n = next++; row = n + FIRST; at[id] = n;
+          if (row > T.s.getMaxRows()) T.s.insertRowsAfter(T.s.getMaxRows(), 100);
+          T.s.getRange(row, 8).setValue(id);
+          T.s.getRange(row, 1, 1, 6).setValues([[day_(v[0]), type, txt_(v[2]), txt_(v[3]), v[5], note_(v[6])]]);
+          T.s.getRange(row, 1).setNumberFormat('dd-mmm-yyyy');
+          if (!T.s.getRange(row, 7).getFormula()) T.s.getRange(FIRST, 7).copyTo(T.s.getRange(row, 7));
+        } else { // one write for the whole row; cells that did not change keep their formula or value
+          row = n + FIRST; var R = T.s.getRange(row, 1, 1, 6), f = R.getFormulas()[0], g = T.g[n], c = packTx_(g), fresh = [day_(v[0]), type, txt_(v[2]), txt_(v[3]), v[5], note_(v[6])];
+          var same = [c[0] === v[0], c[1] === v[1], c[2] === v[2], c[3] === v[3], c[5] === v[5], c[6] === v[6]];
+          R.setValues([fresh.map(function (x, i) { return !same[i] ? x : f[i] || (typeof g[i] === 'string' ? (i === 5 ? note_(g[i]) : txt_(g[i])) : g[i]); })]);
+        }
+        if (m !== undefined) wdel.push(m);
       }
-    } catch (x) { errs.push({ key: o.key, message: String(x.message || x) }); }
+      if (bat[id] !== undefined) bdel.push(bat[id]);
+    } catch (x) { bad(o, 'fail', String(x.message || x)); }
   });
-  var desc = function (a, b) { return b - a; };
-  del.sort(desc).forEach(function (n) { T.s.deleteRow(n + FIRST); });
-  wdel.sort(desc).forEach(function (n) { W.deleteRow(n + 2); });
+
+  // 3. Remove old copies, after every new one has reached the sheet.
+  if (del.length || wdel.length || bdel.length) {
+    SpreadsheetApp.flush();
+    if (del.length) same_(T, at);
+    var down = function (s, l, from) { l.sort(function (a, b) { return b - a; }).forEach(function (n) { s.deleteRow(n + from); }); };
+    down(T.s, del, FIRST); down(W, wdel, 2); down(B, bdel, 2);
+  }
   return errs;
+}
+/* Someone may sort or delete rows in the sheet while this runs. If the ids moved, stop: the phone sends it all again. */
+function same_(T, at) {
+  var ids = T.g.map(function (r) { return r[7]; }), k;
+  if (at) for (k in at) ids[at[k]] = k;
+  if (!ids.length) return;
+  var now = T.s.getRange(FIRST, 8, ids.length, 1).getValues();
+  for (var i = 0; i < ids.length; i++) if (String(now[i][0] || '') !== String(ids[i] || '')) throw new Error('শিটে কেউ কাজ করছে, আবার চেষ্টা হবে');
+}
+function packTx_(r) { return [iso_(r[0]), { Income: 'I', Expense: 'E' }[r[1]] || '', String(r[2] || 'Others'), String(r[3] || 'Unassigned'), '', r[4], String(r[5])]; }
+function packTr_(r) { return [iso_(r[1]), 'T', '', String(r[2]), String(r[3]), r[4], String(r[5])]; }
+function lists_() {
+  var S = sh_('Setup'), c = {}, a = {};
+  S.getRange(6, 5, 35, 2).getValues().forEach(function (r) { if (r[0] !== '') c[r[0]] = r[1]; });
+  S.getRange(6, 10, 12, 1).getValues().forEach(function (r) { if (r[0] !== '') a[r[0]] = 1; });
+  return { c: c, a: a };
+}
+function wrong_(v, w, have, L) { // why a transaction can't be saved, or ''
+  var was = function (i) { return have.some(function (h) { return h[i] === w[i]; }); };
+  if (['E', 'I', 'T'].indexOf(w[1]) < 0) return 'ধরন ঠিক নেই';
+  if (!/^\d{4}-\d\d-\d\d$/.test(w[0]) || iso_(day_(w[0])) !== w[0]) return 'তারিখ ঠিক নেই';
+  if (typeof w[5] !== 'number' || !isFinite(w[5]) || !(w[5] > 0) || w[5] > 1e12) return 'টাকার অঙ্ক ঠিক নেই';
+  if (w[6].length > 2000) return 'নোট বেশি লম্বা';
+  if (!L.a[w[3]] && !was(3)) return 'শিটে এই হিসাব নেই: ' + w[3];
+  if (w[1] === 'T') return !L.a[w[4]] && !was(4) ? 'শিটে এই হিসাব নেই: ' + w[4] : w[3] === w[4] ? 'দুইটা হিসাব একই' : '';
+  var t = L.c[w[2]], need = w[1] === 'I' ? 'Income' : 'Expense';
+  if (t !== need && t !== 'Both' && !(was(2) && was(1))) return 'শিটে এই ক্যাটাগরি নেই: ' + w[2];
+  return '';
 }
 function slot_(s, col, from, to, name) { // the row that holds name, or the first empty one
   var v = s.getRange(from, col, to - from + 1, 1).getValues(), e = 0;
@@ -165,13 +240,18 @@ function state_() {
   S.getRange(6, 10, 12, 2).getValues().forEach(function (r, n) { if (r[0] !== '') accts[r[0]] = { p: Number(r[1]) || 0, o: n }; });
   sh_('Budget').getRange(6, 2, 30, 2).getValues().forEach(function (r) { if (cats[r[0]]) cats[r[0]].b = Number(r[1]) || 0; });
   grid_(sh_(DATA), 2, 3).forEach(function (r) { try { (docs[r[0]] = docs[r[0]] || {})[r[1]] = JSON.parse(r[2]); } catch (x) { } });
-  return { ok: true, tx: tx, cats: cats, accts: accts, docs: docs, skip: skip, ai: !!props_().getProperty('GEMINI') };
+  var bin = grid_(sh_(TRASH), 2, 9).slice(-50).reverse().map(function (r) { return [String(r[1]), iso_(r[2]), { Income: 'I', Expense: 'E', Transfer: 'T' }[r[3]] || '', String(r[4]), String(r[5]), String(r[6]), r[7], String(r[8])]; }).filter(function (r) { return r[0] && r[1] && r[2]; });
+  return { ok: true, ver: VER, trash: bin, tx: tx, cats: cats, accts: accts, docs: docs, skip: skip, ai: !!props_().getProperty('GEMINI') };
 }
 
 /* ---- optional AI: reads speech and sentences ---- */
 function ai_(q) {
   var k = props_().getProperty('GEMINI');
   if (!k) return { error: 'noai' };
+  if (String(q.prompt || '').length > 120000 || String(q.audio || '').length > 3500000) return { error: 'big' };
+  var C = CacheService.getScriptCache(), slot = 'ai' + Math.floor(Date.now() / 3600000), used = Number(C.get(slot)) || 0;
+  if (used >= 120) return { error: 'ai', code: 429 };
+  C.put(slot, String(used + 1), 3700);
   var parts = [{ text: String(q.prompt || '') }];
   if (q.audio) parts.push({ inline_data: { mime_type: 'audio/wav', data: q.audio } });
   var body = { contents: [{ role: 'user', parts: parts }] };
