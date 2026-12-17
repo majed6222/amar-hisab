@@ -50,7 +50,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
 #mic.on{animation:pulse 1.3s infinite}@keyframes pulse{50%{box-shadow:0 0 0 12px color-mix(in srgb,light-dark(#b8f5d0,#1d7a48) 35%,transparent)}}
 #txt{min-height:72px;resize:none;background:transparent;border-color:#fff6;color:#fff;line-height:1.4}
 #txt::placeholder{color:#ffffffa8;opacity:1}
-#go{background:#fff;color:#0c0d0c;font-weight:700}#man{color:#fff;border:1.5px solid #fff8}
+#go{background:#fff;color:#0c0d0c;font-weight:700}#man,#lng{color:#fff;border:1.5px solid #fff8}
 #hint{font-size:14px;color:#ffffffc8;margin-top:10px}
 #res{display:grid;gap:10px;margin-top:14px}#res:empty{display:none}
 .card{background:var(--bg);color:var(--ink);border-radius:14px;padding:12px 14px}
@@ -80,7 +80,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
 <div id="say"><div class="wrap">
  <div id="box"><button id="mic" aria-label="বলে হিসাব দিন"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7"/></svg></button>
  <textarea id="txt" rows="2" aria-label="হিসাবের কথা" placeholder="যেমন: গতকাল বাজারে ৫০০ টাকা বিকাশে, আর আজ রিকশায় ৮০ টাকা"></textarea></div>
- <div class="row wr" style="margin-top:12px"><button id="go">হিসাবে বসান</button><button id="man">হাতে লিখুন</button></div>
+ <div class="row wr" style="margin-top:12px"><button id="go">হিসাবে বসান</button><button id="man">হাতে লিখুন</button><button id="lng" hidden></button></div>
  <p id="hint" role="status"></p>
  <div id="res" aria-live="polite"></div>
 </div></div>
@@ -179,8 +179,14 @@ const MON=[['জানুয়ারি','january','jan'],['ফেব্রু�
 const WD=['রবি','সোম','মঙ্গল','বুধ','বৃহস্পতি','শুক্র','শনি'];
 const CAT=[['Transportation',/রিকশা|রিক্সা|সিএনজি|বাস ভাড়া|বাসে|ভাড়া|উবার|যাতায়াত|গাড়ি|পাঠাও|টেম্পু|ট্রেন|transport|rick ?sha|riksha|\buber\b|\bcng\b|\bfare\b|\b(?:bus|train|taxi|cab|pathao|launch ticket|petrol|fuel|octane)\b/],['Food Panda',/ফুডপান্ডা|ফুড পান্ডা|foodpanda|food panda/],['Mobile Recharge',/রিচার্জ|ফ্লেক্সি|মোবাইল বিল|recharge|top ?up|flexi ?load|mobile bill|phone bill/],['Internet Bill',/ইন্টারনেট|ওয়াইফাই|ডিশ|internet|wifi|wi-fi|broadband|dish bill/],['Electricity Bill',/বিদ্যুৎ|কারেন্ট|ইলেক্ট্রিসিটি|electric|current bill/],['Medicine',/ওষুধ|ঔষধ|মেডিসিন|medicine|\b(?:medication|pharmacy|tablets?|syrup)\b/],['Doctor',/ডাক্তার|ডক্টর|doctor|\b(?:hospital|medical test|clinic)\b/],['Mother',/আম্মু|আম্মা|মাকে|মায়ের|mother|\b(?:mom|mum|ammu|amma)\b/],['Wife',/বউকে|ওয়াইফ|স্ত্রী|wife/],['Gift',/গিফট|উপহার|gift/],['Apparel',/কাপড়|জামা|শার্ট|প্যান্ট|জুতা|মোজা|\b(?:clothes|shirts?|t-shirts?|pants?|shoes?|dress|socks)\b/],['Beauty',/সেলুন|পার্লার|চুল কাট|salon|saloon|haircut|hair cut|parlou?r/],['Household Supplies',/সাবান|ডিটারজেন্ট|হাউজহোল্ড|household|\b(?:soap|detergent|cleaner|bulb)\b/],['Gym',/জিম|gym/],['Education',/টিউশন|বই|কোর্স|স্কুল|education|\b(?:tuition|books?|course|school)\b/],['Food',/খাবার|খাওয়া|নাস্তা|বাজার|লাঞ্চ|ডিনার|বার্গার|চা|মাছ|মাংস|ফল|বিস্কিট|চাল|দুধ|ডিম|ইফতার|মিষ্টি|কেক|রেস্টুরেন্ট|food|lunch|dinner|grocer|breakfast|restaurant|\b(?:snacks?|tea|coffee|fruits?|fish|meat|beef|chicken|mutton|rice|eggs?|milk|burgers?|biscuits?|bread|cakes?|sweets?|vegetables?|iftar|juice|water|noodles|biryani|bazar|bazaar)\b/],['Shopping',/শপিং|কেনাকাটা|কিনলাম|কিনেছি|shopping/]];
 const ICAT=[['Salary',/বেতন|স্যালারি|salary/],['Bonus',/বোনাস|bonus/],['Commission',/কমিশন|commission/],['Fiverr',/ফাইভার|fiverr/],['Side Hustle',/সাইড|side hustle/],['Business',/ব্যবসা|business/],['Interest Income',/মুনাফা|ইন্টারেস্ট|interest/],['Gift',/গিফট|উপহার/]];
-const ACC=[['Southeast Bank Limited',/সাউথ ?ইস্ট|south ?east/],['City Bank',/সিটি(?: ব্যাংক)?|\bcity(?: bank)?\b|ব্যাংক|কার্ডে|\b(?:bank|card)\b/],['Bkash',/বিকাশ|\bb[ -]?kash\b|\bb[ -]cash\b|\b[bv]ikash\b/],['Cash',/ক্যাশ|নগদ|\bcash\b/]];
+const ACC=[['Southeast Bank Limited',/সাউথ ?ইস্ট|south ?east/],['City Bank',/(?:^|\s)সিটি(?: ব্যাংক)?|\bcity(?: bank)?\b|ব্যাংক|কার্ডে|\b(?:bank|card)\b/],['Bkash',/বিকাশ|\bb[ -]?kash\b|\bb[ -]cash\b|\b[bv]ikash\b/],['Cash',/ক্যাশ|নগদ|\bcash\b/]];
 for(const L of [CAT,ICAT,ACC])for(const r of L)r[1]=new RegExp(r[1].source.normalize('NFC'),'i');
+/* Category names said out loud. A name beats a guess from other words, and is left out of the note: "ট্রান্সপোর্টেশন ১০০ টাকা সিএনজি ভাড়া" is Transportation, note "সিএনজি ভাড়া". */
+const NAME=[['Transportation','ট্রা?(?:্যা)?ন্?[সশ]পো?র?্?ট(?!ার)[^\\s,।]*|transport(?:ation)?'],['Food Panda','ফুড ?প[াে]ন্ডা|food ?panda'],['Mobile Recharge','মোবাইল রি?চার্জ|mobile recharge'],['Internet Bill','ইন্টারনেট(?: বিল)?|internet(?: bill)?'],['Electricity Bill','ইলেক্?ট্রি[সক][^\\s,।]*(?: বিল)?|electricity(?: bill)?'],['Medicine','মেডিসিন[^\\s,।]*|medicines?'],['Doctor','ডক্টর|ডাক্তার|doctor'],['Household Supplies','হাউ[জসয]়?হোল্ড(?: সাপ্লাই[^\\s,।]*)?|household(?: suppl(?:y|ies))?'],['Self-development','সেলফ ?ডেভেলপমেন্ট|self[- ]?development'],['Education','এডুকেশন|education'],['Apparel','অ্যাপারেল|এপারেল|apparel'],['Beauty','বিউটি|beauty'],['Gym','জিম|gym'],['Shopping','শপিং|shopping'],['Gift','গিফ্?ট|gift'],['Food','ফুড|food'],['Others','আদার্?স|অন্যান্য|others?'],
+ ['Salary','স্যালারি|সেলারি|salary'],['Bonus','বোনাস|bonus'],['Commission','কমিশন|commission'],['Side Hustle','সাইড হাসল|side hustle'],['Interest Income','ইন্টারেস্ট(?: ইনকাম)?|interest(?: income)?'],['Business','বিজনেস|business'],['Fiverr','ফাইভার|fiverr'],
+ ['Mother','মাদার|mother'],['Wife','ওয়াইফ|wife']].map(([n,r])=>[n,new RegExp('(?:^|[\\s,।])('+r.normalize('NFC')+')(?=$|[\\s,।.])')]);
+function named(t,cfg,k){let best=null;const own=Object.keys(cfg.cats).filter(n=>!NAME.some(x=>x[0]===n)).map(n=>[n,new RegExp('(?:^|[\\s,।])('+n.normalize('NFC').toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?=$|[\\s,।.])')]);
+ for(const[n,r]of[...NAME,...own]){const c=cfg.cats[n],m=c&&(c.t===k||c.t==='B')&&t.match(r);if(!m)continue;const x={n,w:m[1],i:m.index+m[0].length-m[1].length,p:n==='Mother'||n==='Wife'?1:0};if(n==='Food'&&best?.n==='Food Panda')continue;if(!best||x.p<best.p||x.p===best.p&&x.i<best.i)best=x}return best}
 const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const digits=s=>s.normalize('NFC').toLowerCase().replace(/[০-৯]/g,c=>c.charCodeAt(0)-0x9e6).replace(/(\d),(?=\d)/g,'$1');
 const EN='one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen'.split('|'),TY='twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety'.split('|');
@@ -188,8 +194,14 @@ const RT=new RegExp('\\b('+TY.join('|')+')(?:[ -]('+EN.slice(0,9).join('|')+'))?
 /* English as a phone writes it: full stops, "Tk 500", "$80", "two hundred and fifty". */
 const english=s=>s.replace(/\b(tk|taka|bdt)\.(?=\s*\d)/g,'$1').replace(/[.!?](?=\s|$)/g,',').replace(RT,(m,a,b)=>(TY.indexOf(a)+2)*10+(b?EN.indexOf(b)+1:0)).replace(RU,m=>EN.indexOf(m)+1).replace(/\ba (?=hundred|thousand|lakh)/g,'1 ').replace(/\b(hundred|thousand)s? and (?=\d)/g,'$1 ')
  .replace(/(?:\b(?:tk|taka|bdt)|[৳$])\s*(\d+(?:\.\d+)?)(?:\s*(?:taka|tk)\b)?/g,(m,n,i,all)=>/\d\s*$/.test(all.slice(0,i))?m:n+' taka');
+/* A Bengali microphone writes English words in Bengali letters: "ট্রান্সপোর্টেশন কস্ট ইজ ওয়ান ফিফটি টাকা". Turn numbers, days and small words back to English. */
+const BE=Object.entries({one:'ওয়ান',two:'টু',three:'থ্রি|থ্রী',four:'ফোর',five:'ফাইভ',six:'সিক্স',seven:'সেভেন',eight:'এইট',nine:'নাইন',ten:'টেন',eleven:'ইলেভেন',twelve:'টুয়েলভ|টুয়েল্ভ',thirteen:'থার্টিন',fourteen:'ফোর্টিন|ফরটিন',fifteen:'ফিফটিন|ফিফটীন',sixteen:'সিক্সটিন',seventeen:'সেভেনটিন|সেভেন্টিন',eighteen:'এইটিন',nineteen:'নাইনটিন|নাইন্টিন',twenty:'টুয়েন্টি|টোয়েন্টি|টুয়েনটি',thirty:'থার্টি|থারটি',forty:'ফোর্টি|ফরটি|ফোরটি',fifty:'ফিফটি|ফিফ্টি',sixty:'সিক্সটি',seventy:'সেভেন্টি|সেভেনটি',eighty:'এইটি',ninety:'নাইন্টি|নাইনটি',hundred:'হান্ড্রেড|হান্ড্রেট|হানড্রেড|হান্ডেড',thousand:'থাউজেন্ড|থাউজ্যান্ড|থাউজেন্ট|থাউজান্ড|থাউসেন্ড',
+ yesterday:'ইয়েস্টারডে|ইয়েসটারডে|ইয়েস্টার্ডে',today:'টুডে|টুডেই',tomorrow:'টুমোরো|টুমরো|টুমোরৌ',last:'লাস্ট',day:'ডে',days:'ডেইজ|ডেইস|ডেজ|ডেস',week:'উইক',before:'বিফোর',ago:'এগো|আগো',sunday:'সানডে',monday:'মানডে|মনডে',tuesday:'টুয়েসডে|টিউসডে|টিউজডে|টুয়েজডে',wednesday:'ওয়েডনেসডে|ওয়েন্সডে|ওয়েনেসডে',thursday:'থার্সডে|থারসডে',friday:'ফ্রাইডে',saturday:'স্যাটারডে|সাটারডে|স্যাটার্ডে',
+ cost:'কস্ট|কষ্ট|কোস্ট',is:'ইজ|ইস',was:'ওয়াজ',expense:'এক্সপেন্স|এক্সপেনস|এক্সপেন্সেস',income:'ইনকাম',reason:'রিজন|রিজেন|রিসন',category:'ক্যাটাগরি|ক্যাটেগরি',amount:'অ্যামাউন্ট|এমাউন্ট',received:'রিসিভড|রিসিভ|রিসিভ্ড',paid:'পেইড',spent:'স্পেন্ট',from:'ফ্রম',for:'ফর',by:'বাই',and:'অ্যান্ড|এন্ড|এ্যান্ড',transfer:'ট্রান্সফার'}).map(([e,b])=>[new RegExp('(^|[\\s,।])(?:'+b.normalize('NFC')+')(?=$|[\\s,।.])','g'),'$1'+e]);
+const spoken=s=>{for(const[r,e]of BE)s=s.replace(r,e);return s.replace(/\btwo(?=\s+(?:বিকাশ|ক্যাশ|সিটি|ব্যাংক|নগদ|bkash|cash|city|bank))/g,'to')};
+const RH=new RegExp('\\b('+EN.slice(0,9).join('|')+')[ -]('+TY.join('|')+')(?:[ -]('+EN.slice(0,9).join('|')+'))?\\b','g'); // "one fifty" is 150
 function words(s){ // number words -> digits
- s=english(s); const t=s.split(/(\s+|[,।;])/),out=[];let i=0;
+ s=english(spoken(s).replace(RH,(m,a,b,c)=>(EN.indexOf(a)+1)*100+(TY.indexOf(b)+2)*10+(c?EN.indexOf(c)+1:0))); const t=s.split(/(\s+|[,।;])/),out=[];let i=0;
  const one=w=>{if(/^\d+(\.\d+)?$/.test(w))return{v:+w,d:1};if(w in U)return{v:U[w]};if(w in FR)return{v:FR[w],f:1};
   let m=w.match(/^(\d+(?:\.\d+)?)(শো|শত|শ|k|হাজার|লাখ)$/);if(m)return{v:m[1]*MU[m[2]],m:MU[m[2]]};
   m=w.match(/^(.+?)(শো|শত|শ)$/);if(m&&((m[1] in U)||(m[1] in FR)))return{v:(U[m[1]]??FR[m[1]])*100,m:100};return null};
@@ -218,13 +230,15 @@ function date(s,now){const d=new Date(now.getFullYear(),now.getMonth(),now.getDa
  return{s,d:iso(d),f,q}}
 /* Several amounts in one breath, with no "আর" between them. */
 const NF=s=>s.normalize('NFC'),UNIT=NF('(?:টি|টা(?!কা)|খানা|কেজি|কেজির|গ্রাম|লিটার|পিস|প্যাকেট|ডজন|হালি|জন(?!্য)|দিন|মাস|বার(?=\\s|$)|বছর|তারিখ|(?:ই|শে|লা|রা|ঠা)(?=\\s|$)|%|kg|gb|জিবি|এমবি|(?:days?|weeks?|st|nd|rd|th|pcs|pieces?|litres?|liters?|people|months?)\\b|'+MON.map(a=>a.join('|')).join('|')+')');
-const VERB=new RegExp(NF('^(?:খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|দিসি|গেছে|গেল|লাগছে|লেগেছে|লাগলো|পেয়েছি|পেলাম|পাইছি|পাইসি|পাইলাম|কিনলাম|কিনেছি|কিনছি|নিলাম|নিয়েছি|আয়|ইনকাম|দিয়ে|paid|spent|received|only)$')),ACW=new RegExp(NF('^(?:বিকাশ|বিকাশে|ক্যাশ|ক্যাশে|নগদ|নগদে|সিটি|সাউথইস্ট|ব্যাংক|ব্যাংকে|কার্ডে|থেকে|bkash|cash|city|bank|southeast|card|from|by|via|with|using|in)$'));
+const VERB=new RegExp(NF('^(?:খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|দিসি|গেছে|গেল|লাগছে|লেগেছে|লাগলো|পেয়েছি|পেলাম|পাইছি|পাইসি|পাইলাম|কিনলাম|কিনেছি|কিনছি|নিলাম|নিয়েছি|আয়|ইনকাম|দিয়ে|paid|spent|received|only|cost)$')),ACW=new RegExp(NF('^(?:বিকাশ|বিকাশে|ক্যাশ|ক্যাশে|নগদ|নগদে|সিটি|সাউথইস্ট|ব্যাংক|ব্যাংকে|কার্ডে|থেকে|bkash|cash|city|bank|southeast|card|from|by|via|with|using|in)$'));
 function amounts(p){const l=[...p.matchAll(/(\d+(?:\.\d+)?)(\s*(?:টাকা(?:র|য়)?|taka|tk|৳|\/-))?/g)].map(m=>({i:m.index,e:m.index+m[0].length,tk:!!m[2]})).filter(m=>m.tk||!new RegExp('^\\s*'+UNIT).test(p.slice(m.e))&&!/[a-z]$/.test(p.slice(0,m.i))&&!(p.slice(m.i,m.e).trim().length<3&&new RegExp('(?:^|\\s)(?:'+MON.map(a=>a.join('|')).join('|')+')(?:ের|এর)?\\s+$').test(p.slice(0,m.i))));return l.some(m=>m.tk)?l.filter(m=>m.tk):l}
-function split(p,now){const A=amounts(p);if(A.length<2)return[{p}];
+function split(p,now,cfg){const A=amounts(p);if(A.length<2)return[{p}];
  const bare=s=>date(s,now).s.split(/\s+/).filter(w=>w&&!VERB.test(w)&&!ACW.test(w)).length,n=A.length,pre=bare(p.slice(0,A[0].i)),post=bare(p.slice(A[n-1].e)),cut=[];let u=false;
  const head=(g,acc)=>{const t=g.split(/(\s+)/);let k=0;while(k<t.length&&(!t[k].trim()||VERB.test(t[k])||acc&&ACW.test(t[k])))k++;return t.slice(0,k).join('').length};
  for(let j=0;j<n-1;j++){const s=A[j].e,g=p.slice(s,A[j+1].i),move=/তুল|ট্রান্সফার|পাঠা|transfer|withdr/.test(g);if(pre&&/[a-z]/.test(g)&&date(g,now).f)u=true;
-  if(pre)cut.push(s+head(g,!move));
+  const lead=cfg&&(named(p.slice(0,A[0].i),cfg,'E')||named(p.slice(0,A[0].i),cfg,'I')),nx=lead&&(named(g,cfg,'E')||named(g,cfg,'I'));
+  if(nx&&bare(g.slice(0,nx.i)))cut.push(s+nx.i);
+  else if(pre)cut.push(s+head(g,!move));
   else if(post)cut.push(A[j+1].i);
   else if(j===0){const t=g.split(/(\s+)/),v=t.findIndex(w=>VERB.test(w));if(v>=0)cut.push(s+t.slice(0,v+1).join('').length);else{u=true;cut.push(s+(t.find(w=>w.trim())?g.search(/\S/)+g.trim().split(/\s+/)[0].length:g.length))}}
   else cut.push(s+head(g,!move))}
@@ -234,14 +248,14 @@ function read(raw,cfg,now=new Date()){
  for(const p of s.split(/(?:[,;।\n]|\s(?:আর|এবং|and|তারপর)\s)/)){acc=acc?acc+' '+p:p;if(/\d/.test(p.replace(/\d{1,2}\S*\s*তারিখ/,''))&&date(acc,now).s.match(/\d/)){parts.push(acc);acc=''}}
  if(acc.trim()){if(parts.length)parts[parts.length-1]+=' '+acc;else return[]}
  let carry=null;const out=[];
- for(const{p,u:guess}of parts.flatMap(p=>split(p,now))){const D=date(p,now);if(D.f)carry=D.d;let t=D.s,am=amounts(t),m=t.match(amt)||(am.length&&t.slice(am[am.length-1].i).match(/(\d+(?:\.\d+)?)/))||[...t.matchAll(/(\d+(?:\.\d+)?)/g)].pop();if(!m||!(+m[1]>0))continue;
+ for(const{p,u:guess}of parts.flatMap(p=>split(p,now,cfg))){const D=date(p,now);if(D.f)carry=D.d;let t=D.s,am=amounts(t),m=t.match(amt)||(am.length&&t.slice(am[am.length-1].i).match(/(\d+(?:\.\d+)?)/))||[...t.matchAll(/(\d+(?:\.\d+)?)/g)].pop();if(!m||!(+m[1]>0))continue;
   t=t.replace(m[0],' ');const multi=guess||amounts(t).some(x=>+t.slice(x.i).match(/^[\d.]+/)[0]>=20);
   const ac=[];for(const[n,r]of ACC){const x=t.match(r);if(x&&cfg.accts[n]){if(n==='City Bank'&&ac.length&&/^(?:ব্যাংক|bank|card)$/.test(x[0])){t=t.replace(r,c=>' '.repeat(c.length));continue}const L=t.slice(0,x.index),Z=t.slice(x.index+x[0].length);ac.push([/\bfrom\s*$/.test(L)||/^\s*থেকে/.test(Z)?-1:/\b(?:to|into)\s*$/.test(L)?1e6:x.index,n]);t=t.replace(r,c=>' '.repeat(c.length))}}
   let k='E',c='',b='',a;
   if(ac.length===2&&/থেকে|from|তুল|ট্রান্সফার|পাঠা|transfer|withdr|\bmoved?\b|deposit|\batm\b/.test(t)){k='T';ac.sort((x,y)=>x[0]-y[0]);a=ac[0][1];b=ac[1][1]}
   else{if(/বেতন|স্যালারি|salary|বোনাস|bonus|commission|received|earned|got paid|credited|পেয়েছি|পেলাম|পাইছি|পাইলাম|আয়|ইনকাম|income|জমা হ|দিয়েছে আমাকে|কমিশন/.test(t)&&!/খরচ/.test(t))k='I';
-   const h=(k==='I'?ICAT:CAT).find(([n,r])=>cfg.cats[n]&&r.test(t));const nm=Object.keys(cfg.cats).find(n=>n!=='Others'&&(cfg.cats[n].t===k||cfg.cats[n].t==='B')&&t.includes(n.toLowerCase()));c=h?h[0]:nm||'';a=ac[0]?.[1]}
-  const n=t.replace(/(^|\s)(টাকা|বাবদ|খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|গেছে|গেল|লাগছে|লেগেছে|পেয়েছি|পেলাম|পাইছি|আমার|আমি|থেকে|এ|তে|দিয়ে|ইনকাম|আয়|এক্সপেন্স|ক্যাটাগরি|মোট|তুললাম|তুলেছি|on|at|in|by|via|using|with|the|from|to|for|of|paid|spent|today|taka|tk|only)(?=\s|$)/g,' ').replace(/(^|\s)(on|at|in|by|via|the|from|to|for|of|paid|spent)(?=\s|$)/g,' ').replace(/[$৳,.]+(?=\s|$)/g,' ').replace(/(^|\s)(এ|তে|ে|থেকে|এর|র)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+   const N=named(t,cfg,k)||k==='E'&&!/খরচ|expense|cost|paid|spent/.test(t)&&(x=>x&&cfg.cats[x.n].t==='I'?(k='I',x):null)(named(t,cfg,'I')),h=N?null:(k==='I'?ICAT:CAT).find(([n,r])=>cfg.cats[n]&&r.test(t));c=N?N.n:h?h[0]:'';if(N)t=t.slice(0,N.i)+' '+t.slice(N.i+N.w.length);a=ac[0]?.[1]}
+  const n=t.replace(/(^|\s)(টাকা|বাবদ|খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|গেছে|গেল|লাগছে|লেগেছে|পেয়েছি|পেলাম|পাইছি|আমার|আমি|থেকে|এ|তে|দিয়ে|ইনকাম|আয়|এক্সপেন্স|ক্যাটাগরি|মোট|তুললাম|তুলেছি|কারণ|রিজন|নোট|ক্যাটাগরিতে|এক্সপেন্সে|cost|is|was|expenses?|income|reason|category|note|amount|because|my|i|on|at|in|by|via|using|with|the|from|to|for|of|paid|spent|today|taka|tk|only)(?=\s|$)/g,' ').replace(/(^|\s)(cost|is|was|reason|note|received|on|at|in|by|via|the|from|to|for|of|paid|spent|খরচ|হয়েছে|কারণ|বাবদ)(?=\s|$)/g,' ').replace(/[$৳,.]+(?=\s|$)/g,' ').replace(/(^|\s)(এ|তে|ে|থেকে|এর|র)(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
   out.push({k,m:+m[1],c:k==='T'?'':c||'Others',a:a||(k==='I'?cfg.set.defI:cfg.set.defE),b,d:D.f?D.d:carry||iso(now),n:k==='T'?'':n,unsure:multi||D.q||(k!=='T'&&!c)})}
  return out}
 return{read,words,digits,iso}})();
@@ -300,9 +314,9 @@ const Voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognit
  let P=()=>{},F=()=>{},S=()=>{},cur=null,noSR=!SR||ios;
  const ai=()=>!!Store.info().ai;
  /* The browser ends a session at every pause, so a new one starts until a whole session stays silent or the person taps stop. */
- function live(){return new Promise((ok,no)=>{let asked=false,ended,r,had=false,any=false,bad='';const done=new Promise(d=>ended=d);
+ function live(o){return new Promise((ok,no)=>{let asked=false,ended,r,had=false,any=false,bad='';const done=new Promise(d=>ended=d);
   const finish=why=>{cur=null;P({text:''});S({state:'idle',reason:why});ended();no({code:'stopped'})};
-  const begin=()=>{let fin='',last='';r=new SR();r.lang='bn-BD';r.interimResults=true;r.continuous=false;
+  const begin=()=>{let fin='',last='';r=new SR();r.lang=o?.language==='en'?'en-IN':'bn-BD';r.interimResults=true;r.continuous=false;
    r.onstart=()=>{S({state:'listening'});ok()};
    r.onresult=e=>{let t='';fin='';for(const x of e.results)(x.isFinal?fin+=x[0].transcript:t+=x[0].transcript);last=(fin+' '+t).trim();P({text:last})};
    r.onerror=e=>{if(/not-allowed|service|language|audio-capture/.test(e.error)){noSR=e.error!=='not-allowed'||noSR;bad='upstream_error';no({code:e.error==='not-allowed'?'not_granted':'unavailable'})}else if(e.error==='network')bad='upstream_error'};
@@ -318,7 +332,7 @@ const Voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognit
   const r=new MediaRecorder(m),ch=[];r.ondataavailable=e=>e.data.size&&ch.push(e.data);let asked=false,ended;const done=new Promise(d=>ended=d),T=setTimeout(()=>r.stop(),60000);
   r.onstop=async()=>{clearTimeout(T);m.getTracks().forEach(t=>t.stop());S({state:'finishing'});let t='';try{t=(await Store.ai({prompt:'Transcribe this recording. The speaker uses Bengali, perhaps mixed with English, to talk about money they spent or received. Write only the words, in Bengali script, with amounts as digits. If nothing is said, write nothing.',audio:await wav(new Blob(ch,{type:r.mimeType}))})).trim()}catch(e){console.warn('voice',e.name||e.code,e.message||'')}cur=null;if(t)F({text:' '+t});S({state:'idle',reason:t&&!asked?'viewer_stopped':t?'stopped':'upstream_error'});ended()};
   cur={stop:()=>{asked=true;if(r.state!=='inactive')r.stop();return done}};r.start();S({state:'listening'})}
- return{ok:()=>!noSR||ai()&&!!window.MediaRecorder,start:()=>cur?Promise.resolve():!noSR?live():record(),stop:()=>cur?cur.stop():Promise.resolve(),onPartial:f=>P=f,onFinal:f=>F=f,onState:f=>S=f}})();
+ return{ok:()=>!noSR||ai()&&!!window.MediaRecorder,live:()=>!noSR,start:o=>cur?Promise.resolve():!noSR?live(o):record(),stop:()=>cur?cur.stop():Promise.resolve(),onPartial:f=>P=f,onFinal:f=>F=f,onState:f=>S=f}})();
 </script>
 <script>
 {
@@ -464,9 +478,11 @@ async function answer(q){const M={};for(const t of tx)if(t.k!=='T'){const m=M[t.
  const e=document.createElement('div');e.className='card';e.style.whiteSpace='pre-wrap';e.textContent='হিসাব দেখছি…';$('res').replaceChildren(e);
  const data={today:today(),months:M,budgets:Object.fromEntries(Object.entries(cfg.cats).map(([c,v])=>[c,v.b])),balances:Object.fromEntries(Object.entries(balances()).map(([a,x])=>[a,x.v])),recent:tx.slice(0,200).map(t=>[t.d,KN[t.k],t.c,t.a,t.m,t.n])};
  try{const r=await sample(`Answer this person's question about their own money in Bengali, in 1-4 short plain sentences without markdown, using only the data. Amounts in BDT as ৳. Say so if the data can't answer it.\nDATA: ${JSON.stringify(data)}\nQUESTION: ${q}`,{cache:false,onText:({text})=>e.textContent=text});e.textContent=r.text;$('txt').value='';keep();hint('')}catch(x){e.remove();hint(x.code==='rate_limited'?'এখন বেশি চাপ, একটু পরে জিজ্ঞাসা করুন।':'উত্তর আনা যায়নি, আবার চেষ্টা করুন।')}}
-let lang='bn',on=false,base='';
+let lang=(()=>{try{return localStorage.getItem('lang')==='en'?'en':'bn'}catch{return'bn'}})(),on=false,base='';
 const KB='লেখার ঘরে চাপ দিয়ে কিবোর্ডের মাইক চাপুন, বাংলায় বলুন, তারপর "হিসাবে বসান" চাপুন।';
 $('mic').onclick=()=>{if(!dict){$('txt').focus();hint(KB);return}if(on){dict.stop().then(()=>go());return}base=$('txt').value;dict.start(lang?{language:lang}:undefined).catch(e=>{hint(e.code==='unavailable'&&lang?(lang='','বাংলা ভয়েস চালু হলো না। আবার মাইক চাপুন, অথবা কিবোর্ডের মাইক ব্যবহার করুন।'):e.code==='unavailable'||e.code==='not_granted'?(dict=null,'মাইক চালু নেই। '+KB):e.code==='stopped'?'':'মাইক চালু হয়নি, আবার চাপুন।')})};
+const showLang=()=>{$('lng').textContent='মাইক: '+(lang==='en'?'English':'বাংলা');$('lng').setAttribute('aria-label','মাইকের ভাষা বদলান, এখন '+(lang==='en'?'ইংরেজি':'বাংলা'))};showLang();
+$('lng').onclick=()=>{if(on)return;lang=lang==='en'?'bn':'en';try{localStorage.setItem('lang',lang)}catch{}showLang();hint(lang==='en'?'মাইক এখন ইংরেজি শুনবে। যেমন: Transportation 100 taka, CNG fare':'মাইক এখন বাংলা শুনবে। ইংরেজি শব্দ মিশিয়েও বলতে পারেন।')};
 $('go').onclick=()=>on?dict.stop().then(go):go();$('man').onclick=()=>cfg?edit({}):hint('ডেটা খুলছে…');
 const keep=()=>{try{localStorage.setItem('draft',$('txt').value)}catch{}};$('txt').oninput=keep;
 
@@ -498,7 +514,7 @@ render();
 {const B=$('sync');let k='';
  Store.onStatus((x,d)=>{k=x??k;const n=Store.pending();B.textContent=!Store.linked()?'':k==='busy'?'সিংক হচ্ছে…':k==='key'?'কোড মিলছে না':k==='fail'?'সিংক হয়নি':k==='off'?(n?n+'টি অপেক্ষায়':'অফলাইন'):n?n+'টি অপেক্ষায়':'সিংক আছে';if(k==='key'&&x)toast('সংযোগ কোড বদলে গেছে। হিসাব পাতার সেটিংস থেকে আবার যুক্ত করুন।');if(x==='fail'&&d)toast('সিংক হয়নি: '+d);caps()});
  Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].err.message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
- const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;$('aiT').textContent=ai?'AI চালু আছে।':'AI বন্ধ। শিটের "আমার হিসাব" মেনু থেকে Gemini কী বসালে কথা আরও ভালো বুঝবে, আর iPhone-এর মাইক বাটনও চলবে।'};
+ const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;$('lng').hidden=!Voice.live();$('aiT').textContent=ai?'AI চালু আছে।':'AI বন্ধ। শিটের "আমার হিসাব" মেনু থেকে Gemini কী বসালে কথা আরও ভালো বুঝবে, আর iPhone-এর মাইক বাটনও চলবে।'};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
   Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… থেমে থেমে বলতে পারেন। শেষ হলে মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});

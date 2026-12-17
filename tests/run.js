@@ -122,4 +122,18 @@ test('English as iPhone dictation writes it', () => {
 assert.equal(read('৩১ তারিখে চা ৩০ টাকা', new Date(2026, 2, 5)), 'E30/Food/Cash/01-31'); assert.equal(read('tea 30 taka on the 31st', new Date(2026, 4, 2)), 'E30/Food/Cash/03-31'); return '31 sentences';
 });
 
+test('English spoken to a Bengali microphone, and category plus reason in one go', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, I = { t: 'I' }, B = { t: 'B' };
+  const cfg = { cats: { Salary: I, Food: E, 'Food Panda': E, Transportation: E, Mother: E, Wife: E, Medicine: E, Doctor: E, 'Electricity Bill': E, 'Mobile Recharge': E, Shopping: E, 'Household Supplies': E, Gift: B, Others: B, 'Cat food': E }, accts: { Cash: {}, Bkash: {}, 'City Bank': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
+  const read = s => m.exports.read(s, cfg, new Date(2026, 11, 17)).map(t => [t.k + t.m, t.c, t.a + (t.b ? '>' + t.b : ''), t.d.slice(8), t.n].join('/') + (t.unsure ? '?' : '')).join(' + ');
+  for (const [s, want] of [
+    ['ট্রান্সপোর্টেশন কস্ট ইজ ১০০ টাকা', 'E100/Transportation/Cash/17/'], ['Transportation cost is 100 taka', 'E100/Transportation/Cash/17/'], ['ট্রান্সপোর্টেশান কস্ট ওয়ান হান্ড্রেড টাকা', 'E100/Transportation/Cash/17/'],
+    ['ট্রান্সপোর্টেশন ১০০ টাকা সিএনজি ভাড়া', 'E100/Transportation/Cash/17/সিএনজি ভাড়া'], ['Transportation 100 taka CNG fare', 'E100/Transportation/Cash/17/cng fare'], ['সিএনজি ভাড়া ১০০ টাকা', 'E100/Transportation/Cash/17/সিএনজি ভাড়া'],
+    ['ট্রান্সপোর্টেশন ১০০ টাকা সিএনজি ভাড়া ফুড ২৫০ টাকা লাঞ্চ', 'E100/Transportation/Cash/17/সিএনজি ভাড়া + E250/Food/Cash/17/লাঞ্চ'], ['ট্রান্সপোর্টেশন ১০০ টাকা সিএনজি ভাড়া আর মেডিসিন ৩০০ টাকা বউয়ের জন্য বিকাশে', 'E100/Transportation/Cash/17/সিএনজি ভাড়া + E300/Medicine/Bkash/17/বউয়ের জন্য'],
+    ['ইয়েস্টারডে শপিং টু থাউজেন্ড টাকা', 'E2000/Shopping/Cash/16/'], ['মোবাইল রিচার্জ ওয়ান ফিফটি টাকা', 'E150/Mobile Recharge/Cash/17/'], ['Lunch one fifty taka', 'E150/Food/Cash/17/lunch'], ['লাস্ট ফ্রাইডে ডক্টর ১০০০ টাকা', 'E1000/Doctor/Cash/11/'],
+    ['ইলেকট্রিসিটি বিল ১৫০০ টাকা', 'E1500/Electricity Bill/Cash/17/'], ['স্যালারি রিসিভড ২২০০০ টাকা সিটি ব্যাংক', 'I22000/Salary/City Bank/17/'], ['ট্রান্সফার ৫০০০ টাকা ফ্রম সিটি ব্যাংক টু বিকাশ', 'T5000//City Bank>Bkash/17/'],
+    ['বউয়ের মেডিসিন ৩০০ টাকা', 'E300/Medicine/Cash/17/বউয়ের'], ['রিকশা ৮০ টাকা বউয়ের মেডিসিন ৩০০ টাকা', 'E80/Transportation/Cash/17/রিকশা + E300/Medicine/Cash/17/বউয়ের'], ['আদার্স ৫০০ টাকা ডোর স্ট্রিপ', 'E500/Others/Cash/17/ডোর স্ট্রিপ'], ['ফুড পান্ডা ৪৫০ টাকা', 'E450/Food Panda/Cash/17/'], ['Cat food 280 taka', 'E280/Cat food/Cash/17/'], ['গিফট ৫০০ টাকা জন্মদিন', 'E500/Gift/Cash/17/জন্মদিন']
+  ]) assert.equal(read(s), want, s); return '21 sentences';
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();
