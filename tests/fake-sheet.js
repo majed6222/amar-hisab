@@ -42,6 +42,7 @@ function makeServer() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => props[k] = v }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() { } }) }, CacheService: { getScriptCache: () => ({ get: () => null, put() { } }) },
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
+    console: { log() {} },
     UrlFetchApp: (() => { const one = (u, o) => { net.calls.push({ u, o }); const [c, j] = net.reply(u, o); return { getResponseCode: () => c, getContentText: () => typeof j === 'string' ? j : JSON.stringify(j) }; }; return { fetch: one, fetchAll: l => l.map(o => one(o.url, o)) }; })(),
     Utilities: { newBlob: (bytes, type, name) => ({ bytes, type, name }), base64Decode: x => [...Buffer.from(x, 'base64')], getUuid: () => crypto.randomUUID(), formatDate: iso, parseDate: day }
   };

@@ -188,6 +188,15 @@ test('microphone: two Speechmatics models hear it, and their copies are deleted'
   e = m = () => [201, { id: 'e1', status: 'done', txt: ' \n' }]; r = run(); assert.equal(r.heard, ''); assert.equal(r.text, undefined); // silence is not an error
 });
 
+test('a recording Speechmatics did not delete is tried again, and forgotten after its 7 days', () => {
+  const s = makeServer(), audio = Buffer.from('x').toString('base64'); Object.assign(s.props, { SPEECHMATICS: 'SECRET1' }); let code = 500, n = 0;
+  s.net.reply = (u, o) => o.method === 'delete' ? [code, {}] : [201, { id: 'j' + ++n, status: 'done', txt: 'চা ৩০' }];
+  const run = () => { s.net.calls.length = 0; const r = s.post(JSON.stringify({ key: KEY, ai: { prompt: 'p', audio } })); assert.equal(r.ok, true); return s.net.calls.filter(c => c.o.method === 'delete').map(c => c.u.match(/jobs\/(\w+)/)[1]).join(); };
+  assert.equal(run(), 'j1,j2'); assert.equal(live(s).left, 2); assert.equal(run(), 'j3,j4,j1,j2'); assert.equal(live(s).left, 4); assert.ok(!s.props.SM_LEFT.includes('SECRET'));
+  code = 200; assert.equal(run(), 'j5,j6,j3,j4,j1,j2'); assert.equal(live(s).left, 0); code = 404; run(); assert.equal(live(s).left, 0);
+  s.props.SM_LEFT = JSON.stringify([['old', Date.now() - 8 * 864e5]]); assert.equal(live(s).left, 0); s.props.SM_LEFT = 'broken'; assert.equal(live(s).left, 0);
+});
+
 test('Hindi letters in Bengali places become readable Bangla', () => {
   const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
   const cfg = { cats: { Food: E, Wife: E, Others: { t: 'B' } }, accts: { Cash: {}, 'City Bank': {} }, set: { defE: 'Cash', defI: 'City Bank' } };

@@ -86,7 +86,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
  <div class="row wr" style="margin-top:12px"><button id="go">হিসাবে বসান</button><button id="man">হাতে লিখুন</button><button id="lng" hidden></button></div>
  <div id="rec" hidden><span class="row"><i></i><b id="recT" class="num">0:00</b></span><span class="row"><button id="recX">বাতিল</button><button id="recOk">বলা শেষ</button></span></div>
  <div id="heard" hidden></div>
- <p id="hint" role="status"></p><button id="again" hidden>একই রেকর্ডিং আবার পাঠান</button>
+ <p id="hint" role="status"></p><div class="row wr"><button id="again" hidden>রেকর্ডিংটা পাঠান</button><button id="againX" hidden>মুছে দিন</button></div>
  <div id="res" aria-live="polite"></div>
 </div></div>
 
@@ -158,6 +158,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:end;pa
   <label class="sm" style="display:block;margin-top:10px">হিসাব না বললে আয় যাবে<select id="defI"></select></label>
   <label class="row" style="margin-top:14px;min-height:44px"><input type="checkbox" id="dir" style="width:22px;min-height:22px;accent-color:var(--bar)">আমাকে না দেখিয়ে সরাসরি সেভ করো</label>
   <p class="sm dim" id="aiT" style="margin-top:8px"></p><button class="danger" id="forget" style="padding-inline:0">এই ফোন থেকে সংযোগ খুলুন</button></section>
+ <section><h2>মাইক পরীক্ষা</h2><p class="sm dim">২০টা বাক্য পড়ুন, অ্যাপ নিজে মিলিয়ে ফল বলবে। কিছুই হিসাবে বসবে না।</p>
+  <label class="row" style="margin-top:10px;min-height:44px"><input type="checkbox" id="quiet" style="width:22px;min-height:22px;accent-color:var(--bar)">চারপাশের শব্দ কমাও (ফোনের ফিল্টার)</label>
+  <div id="mt"></div></section>
  </div></div>
 </main>
 
@@ -329,7 +332,7 @@ const Store=(()=>{
   /* mine: write this phone's version over the sheet's. drop: forget this phone's version. retry: send again as it is. */
   resolve(key,how){const o=out[key];if(!o)return;if(how==='drop')delete out[key];else{if(how==='mine'){if(o.err?.cur)o.was=o.err.cur;else delete o.was;o.mine=[]}delete o.err;o.seq=seq=Math.max(seq+1,Date.now())}wr('out',out);fire();return sync()},
   async connect(s){const l=parse(s);if(!l)throw{code:'format'};const r=await post({ops:[]},l);if(r.error)throw{code:r.error,detail:r.message};const{errors,ok,...b}=r;link=l;base=b;wr('link',l);wr('base',b);fire()},
-  forget(){for(const k of['link','base','out'])localStorage.removeItem(k);location.reload()},
+  forget(){for(const k of['link','base','out','cards','draft','mtest'])localStorage.removeItem(k);Draft.clear().then(()=>location.reload())},
   async ai(q){return(await this.listen(q)).text},
   async listen(q){const r=await post({ai:q});if(r.error)throw{code:r.code===429?'rate_limited':r.error,http:r.code,who:r.who};return r}}})();
 
@@ -351,16 +354,28 @@ const Voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognit
  return{ok:()=>!noSR,live:()=>!noSR,start:o=>cur?Promise.resolve():live(o),stop:()=>cur?cur.stop():Promise.resolve(),onPartial:f=>P=f,onFinal:f=>F=f,onState:f=>S=f}})();
 
 /* The good microphone, same on Android and iPhone: record, turn into 16 kHz WAV, and the AI listens to the sound itself. */
+/* A recording that has not become words yet waits here, on this phone only, so a call, a reload or a dead network does not lose it.
+ * It is wiped as soon as the words are understood or the person drops it, and after 24 hours whatever happens. */
+const Draft=(()=>{const DAY=864e5;let q=Promise.resolve();
+ const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('hisab-voice',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=r.onblocked=()=>no(r.error)});
+ const tx=(mode,f)=>q=q.then(async()=>{const d=await open();try{return await new Promise((ok,no)=>{const t=d.transaction('s',mode),r=f(t.objectStore('s'));t.oncomplete=()=>ok(r?.result);t.onerror=t.onabort=()=>no(t.error)})}finally{d.close()}}).catch(()=>{});
+ return{clear:()=>tx('readwrite',s=>s.clear()),
+  piece:(n,b,type)=>{let d;q=q.then(async()=>{d=await b.arrayBuffer()}).catch(()=>{});return tx('readwrite',s=>s.put({t:Date.now(),d,type},'p'+String(n).padStart(4,'0')))},
+  keep:a=>tx('readwrite',s=>{s.clear();return s.put({t:Date.now(),a},'wav')}),
+  async load(){const k=await tx('readonly',s=>s.getAllKeys())||[],v=await tx('readonly',s=>s.getAll())||[];if(!v.length)return null;if(v.some(x=>!(Date.now()-x.t<DAY))){await this.clear();return null}
+   const w=k.indexOf('wav');if(w>=0)return v[w].a;try{return await Recorder.wav(new Blob(v.map(x=>x.d),{type:v[0].type}))}catch{await this.clear();return null}}}})();
 const Recorder=(()=>{
- async function wav(blob){const C=new(window.AudioContext||window.webkitAudioContext)(),b=await C.decodeAudioData(await blob.arrayBuffer());C.close();const n=Math.ceil(b.duration*16000),o=new OfflineAudioContext(1,n,16000),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();const x=(await o.startRendering()).getChannelData(0);let top=0;for(const a of x)top=Math.max(top,Math.abs(a));if(n<9600||top<.008)return null;const up=Math.min(8,.9/top);const v=new DataView(new ArrayBuffer(44+n*2)),w=(i,t)=>[...t].forEach((c,k)=>v.setUint8(i+k,c.charCodeAt(0)));
+ async function wav(blob){if(blob.size<200)throw{code:'empty'};const C=new(window.AudioContext||window.webkitAudioContext)();let b;try{b=await C.decodeAudioData(await blob.arrayBuffer())}catch{throw{code:'decode'}}finally{C.close().catch(()=>{})}const n=Math.ceil(b.duration*16000),o=new OfflineAudioContext(1,n,16000),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();const x=(await o.startRendering()).getChannelData(0);let top=0;for(const a of x)top=Math.max(top,Math.abs(a));if(n<9600||top<.008)return null;const up=Math.min(8,.9/top);const v=new DataView(new ArrayBuffer(44+n*2)),w=(i,t)=>[...t].forEach((c,k)=>v.setUint8(i+k,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]*up))*32767,true);
   const u=new Uint8Array(v.buffer);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)}
- async function start(onLimit){let m;try{m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}})}catch(e){throw{code:/NotAllowed|Security/.test(e.name)?'not_granted':'failed'}}
+ const quiet=()=>{try{return localStorage.getItem('quiet')==='1'}catch{return false}};
+ /* onLimit(why): 'limit' after a minute, 'cut' when the phone takes the microphone away (a call, another app). */
+ async function start(onLimit,safe){let m;try{m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:quiet(),noiseSuppression:quiet(),autoGainControl:true,channelCount:1}})}catch(e){throw{code:/NotAllowed|Security/.test(e.name)?'not_granted':/NotFound|Overconstrained/.test(e.name)?'missing':/NotReadable|Abort/.test(e.name)?'in_use':'failed'}}
   const off=()=>m.getTracks().forEach(t=>t.stop()),type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported?.(t));let r;try{r=new MediaRecorder(m,type?{mimeType:type}:undefined);r.start(1000)}catch{off();throw{code:'failed'}}
-  const ch=[],done=new Promise(ok=>r.onstop=ok),T=setTimeout(onLimit,60000);r.ondataavailable=e=>e.data.size&&ch.push(e.data);
-  const end=async()=>{clearTimeout(T);if(r.state!=='inactive')r.stop();await done;off()};
+  const ch=[],done=new Promise(ok=>r.onstop=ok),T=setTimeout(()=>onLimit('limit'),60000),mic=m.getAudioTracks()[0];let mute=0;const cut=()=>{if(r)onLimit('cut')};if(mic){mic.onended=cut;mic.onmute=()=>{mute=setTimeout(cut,1500)};mic.onunmute=()=>clearTimeout(mute)}r.onerror=cut;if(safe)Draft.clear();r.ondataavailable=e=>{if(!e.data.size)return;ch.push(e.data);if(safe)Draft.piece(ch.length,e.data,r.mimeType||type)};
+  const end=async()=>{clearTimeout(T);clearTimeout(mute);if(mic)mic.onended=mic.onmute=null;if(r.state!=='inactive')r.stop();await done;off()};
   return{cancel:end,async stop(){await end();return wav(new Blob(ch,{type:r.mimeType||type}))}}}
- return{ok:()=>!!(Store.info().mic??Store.info().ai)&&!!window.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia,start}})();
+ return{ok:()=>!!(Store.info().mic??Store.info().ai)&&!!window.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia,start,wav}})();
 </script>
 <script>
 {
@@ -513,12 +528,15 @@ let cards=[];
 async function show(items,ask){for(const t of items){t.id=newId();if(t.m<10)t.unsure=true}$('res').innerHTML='';cards=[];
  const direct=cfg.set.direct&&!ask&&!items.some(t=>t.unsure);if(direct&&!await save(items)){hint('সেভ হয়নি, আবার চাপুন।');return}
  for(const t of items)cards.push(card(t,direct));allBtn();hint(direct?`${items.length}টি হিসাবে বসেছে।`:'মিলিয়ে দেখুন। ঠিক থাকলে সেভ চাপুন।')}
-function allBtn(){const l=cards.filter(c=>!c.saved&&!c.gone);let b=$('all');if(!l.length){b?.remove();return}if(!b){b=document.createElement('button');b.id='all';$('res').append(b)}b.textContent=l.length>1?`${l.length}টাই ঠিক আছে, সেভ করুন`:'ঠিক আছে, সেভ করুন';b.disabled=false;
+/* Cards not saved yet survive a reload for a day. An entry that did reach the books is not shown again. */
+const CK='cards',keepCards=()=>{const l=cards.filter(c=>!c.saved&&!c.gone).map(c=>c.t);try{l.length?localStorage.setItem(CK,JSON.stringify({t:Date.now(),l})):localStorage.removeItem(CK)}catch{}};
+function cardsBack(){let d=null;try{d=JSON.parse(localStorage.getItem(CK))}catch{}const l=d&&Date.now()-d.t<864e5&&Array.isArray(d.l)?d.l.filter(t=>t?.id&&!byId[t.id]):[];if(!l.length){try{localStorage.removeItem(CK)}catch{}return 0}$('res').innerHTML='';cards=[];for(const t of l)cards.push(card(t,false));allBtn();return l.length}
+function allBtn(){keepCards();const l=cards.filter(c=>!c.saved&&!c.gone);let b=$('all');if(!l.length){b?.remove();return}if(!b){b=document.createElement('button');b.id='all';$('res').append(b)}b.textContent=l.length>1?`${l.length}টাই ঠিক আছে, সেভ করুন`:'ঠিক আছে, সেভ করুন';b.disabled=false;
  b.onclick=async()=>{b.disabled=true;const l=cards.filter(c=>!c.saved&&!c.gone);if(await save(l.map(c=>c.t))){l.forEach(c=>{c.saved=true;c.draw()});allBtn();const far=l.find(c=>!c.t.d.startsWith(cur));hint(`${l.length}টি হিসাবে বসেছে${far?' ('+mName(far.t.d.slice(0,7))+'-এ)':''}।`)}else b.disabled=false}}
 function card(t,saved){const e=document.createElement('div'),o={t,saved,gone:false};e.className='card';
  o.draw=()=>{const t=o.t,T=t.k==='T';e.innerHTML=`${!o.saved&&!T?`<div class="kind" role="group" aria-label="খরচ না আয়">${['E','I'].map(k=>`<button data-kind="${k}" aria-pressed="${k===t.k}">${KN[k]}</button>`).join('')}</div>`:`<span class="sm"><b>${KN[t.k]}</b></span>`}<div class="row sp" style="margin-top:6px"><b style="font-size:18px">${esc(T?an(t.a)+' → '+an(t.b):t.c)}</b><b class="num" style="font-size:24px">${t.k==='I'?'+':''}${tk(t.m)}</b></div><p class="sm">${[dName(t.d),!T&&an(t.a),t.n].filter(Boolean).map(esc).join(' · ')}</p>${t.unsure&&!o.saved?'<p class="sm danger">এটা নিশ্চিত না, মিলিয়ে দেখুন।</p>':''}<div class="row wr" style="margin-top:4px">${o.saved?'<span class="sm dim">সেভ হয়েছে</span>':''}<button class="lnk" data-do="edit">বদলান</button><button class="lnk" data-do="drop">বাদ দিন</button></div>`;
-  for(const b of e.querySelectorAll('[data-kind]'))b.onclick=()=>{const k=b.dataset.kind;if(k===o.t.k)return;const was=o.t.k==='I'?cfg.set.defI:cfg.set.defE;o.t={...o.t,k,a:o.t.a===was?(k==='I'?cfg.set.defI:cfg.set.defE):o.t.a,c:cats(k).includes(o.t.c)?o.t.c:'Others'};o.draw()};
-  e.querySelector('[data-do=edit]').onclick=()=>edit({...o.t},async n=>{n.id=o.t.id;if(!o.saved||await save([n])){o.t=n;o.draw()}});
+  for(const b of e.querySelectorAll('[data-kind]'))b.onclick=()=>{const k=b.dataset.kind;if(k===o.t.k)return;const was=o.t.k==='I'?cfg.set.defI:cfg.set.defE;o.t={...o.t,k,a:o.t.a===was?(k==='I'?cfg.set.defI:cfg.set.defE):o.t.a,c:cats(k).includes(o.t.c)?o.t.c:'Others'};o.draw();keepCards()};
+  e.querySelector('[data-do=edit]').onclick=()=>edit({...o.t},async n=>{n.id=o.t.id;if(!o.saved||await save([n])){o.t=n;o.draw();keepCards()}});
   e.querySelector('[data-do=drop]').onclick=async()=>{if(o.saved&&!await save([{...o.t,x:1}]))return;o.gone=true;e.remove();allBtn();if(o.saved)toast('বাদ দেওয়া হয়েছে',()=>save([o.t]))}};
  o.draw();$('res').append(e);return o}
 async function answer(q){const M={};for(const t of tx)if(t.k!=='T'){const m=M[t.d.slice(0,7)]??={income:0,expense:0,byCategory:{}};m[t.k==='I'?'income':'expense']+=t.m;if(t.k==='E')m.byCategory[t.c]=(m.byCategory[t.c]||0)+t.m}
@@ -527,30 +545,61 @@ async function answer(q){const M={};for(const t of tx)if(t.k!=='T'){const m=M[t.
  try{const r=await sample(`Answer this person's question about their own money in Bengali, in 1-4 short plain sentences without markdown, using only the data. Amounts in BDT as ৳. Say so if the data can't answer it.\nDATA: ${JSON.stringify(data)}\nQUESTION: ${q}`,{cache:false,onText:({text})=>e.textContent=text});e.textContent=r.text;$('txt').value='';keep();hint('')}catch(x){e.remove();hint(x.code==='rate_limited'?'এখন বেশি চাপ, একটু পরে জিজ্ঞাসা করুন।':'উত্তর আনা যায়নি, আবার চেষ্টা করুন।')}}
 let lang=(()=>{try{return localStorage.getItem('lang')==='en'?'en':'bn'}catch{return'bn'}})(),on=false,base='';
 const smart=()=>typeof Recorder!=='undefined'&&Recorder.ok()&&navigator.onLine!==false;
-let rec=null,recTick=0,held=null;
+let rec=null,recTick=0,held=null,later=false;
+const waits=v=>{$('again').hidden=$('againX').hidden=!v},dropHeld=()=>{held=null;waits(false);return Draft.clear()};
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,APP=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const micWhy=c=>c==='not_granted'?'মাইকের অনুমতি নেই। '+(IOS?(APP()?'অ্যাপটা পুরো বন্ধ করে আবার খুলুন, মাইক চেপে Allow দিন। না এলে ফোনের Settings থেকে Safari-র Microphone চালু করুন।':'Safari-র ঠিকানার ঘরের পাশের মেনু থেকে Website Settings খুলে Microphone-এ Allow দিন।'):APP()?'অ্যাপের আইকন চেপে ধরে App info, তারপর Permissions থেকে Microphone চালু করুন।':'ঠিকানার পাশের চিহ্ন চেপে Permissions থেকে Microphone চালু করুন।'):c==='in_use'?'মাইক অন্য অ্যাপ বা কল ব্যবহার করছে। সেটা বন্ধ করে আবার চাপুন।':c==='missing'?'ফোনে কোনো মাইক পাওয়া যাচ্ছে না। হেডফোন বা ব্লুটুথ খুলে আবার চাপুন।':c==='empty'?'রেকর্ডিং চালু হয়েছিল, কিন্তু কোনো শব্দ আসেনি। আবার মাইক চাপুন।':c==='decode'?'রেকর্ডিং পড়া যায়নি, আবার বলুন।':'মাইক চালু হয়নি, আবার চাপুন।';
 const recUi=v=>{$('rec').hidden=!v;$('mic').classList.toggle('on',v);$('mic').setAttribute('aria-label',v?'বলা শেষ':'বলে হিসাব দিন')};
-async function recGo(){if(busy||rec)return;$('again').hidden=true;$('heard').hidden=true;hint('মাইক চালু হচ্ছে…');rec='wait';
- try{rec=await Recorder.start(()=>recEnd())}catch(e){rec=null;hint(e.code==='not_granted'?'মাইকের অনুমতি নেই। ফোনের সেটিংসে এই অ্যাপের Microphone চালু করুন।':'মাইক চালু হয়নি, আবার চাপুন।');return}
- const t0=Date.now(),tick=()=>{const s=Math.floor((Date.now()-t0)/1000);$('recT').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};tick();recTick=setInterval(tick,250);recUi(true);$('res').innerHTML='';hint('শুনছি। একসাথে কয়েকটা বলতে পারেন, সর্বোচ্চ ১ মিনিট।')}
-async function recEnd(drop){const R=rec;if(!R||R==='wait')return;rec=null;clearInterval(recTick);recUi(false);if(drop){R.cancel();hint('রেকর্ডিং বাদ দেওয়া হয়েছে।');return}
- hint('শুনে বুঝছি…');try{held=await R.stop()}catch{hint('রেকর্ডিং পড়া যায়নি, আবার বলুন।');return}if(!held){hint('কিছু শোনা যায়নি। ফোনটা মুখের কাছে এনে আবার বলুন।');return}await hear()}
+async function recGo(){if(busy||rec||mtRec||mtBusy)return;held=null;waits(false);$('heard').hidden=true;hint('মাইক চালু হচ্ছে…');rec='wait';
+ try{rec=await Recorder.start(why=>recEnd(false,why),true)}catch(e){rec=null;hint(micWhy(e.code));return}
+ const t0=Date.now(),tick=()=>{const s=Math.floor((Date.now()-t0)/1000);$('recT').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};tick();recTick=setInterval(tick,250);recUi(true);$('res').innerHTML='';cards=[];keepCards();hint('শুনছি। একসাথে কয়েকটা বলতে পারেন, সর্বোচ্চ ১ মিনিট।')}
+async function recEnd(drop,why){const R=rec;if(!R||R==='wait')return;rec=null;clearInterval(recTick);recUi(false);if(drop){await R.cancel();dropHeld();hint('রেকর্ডিং বাদ দেওয়া হয়েছে।');return}
+ hint('শুনে বুঝছি…');try{held=await R.stop()}catch(e){dropHeld();hint(micWhy(e.code||'decode'));return}if(!held){dropHeld();hint('কিছু শোনা যায়নি। ফোনটা মুখের কাছে এনে আবার বলুন।');return}
+ await Draft.keep(held);if(why==='cut'||document.hidden){waits(true);hint('রেকর্ডিং মাঝপথে থেমেছে। যতটুকু বলেছেন রাখা আছে, পাঠাতে চাপুন।');return}await hear()}
 const missed=(m,some)=>m.join(', ')+': টাকার অঙ্ক বুঝিনি। '+(some?'নিচেরগুলো আগে সেভ করুন, তারপর শুধু এটুকু আবার বলুন।':'আবার বলুন বা হাতে লিখুন।');
-async function hear(){if(busy||!held)return;if(!ready||!cfg){hint('ডেটা খুলছে, একটু পরে আবার পাঠান।');$('again').hidden=false;return}busy=true;$('go').disabled=true;$('again').hidden=true;hint('শুনে বুঝছি…');
- try{const R=await Store.listen({prompt:listen(),ask:prompt('[[HEARD]]'),audio:held,json:true,ear:EAR}),own=R.heard!==undefined;let r=null;try{r=R.text?JSON.parse(R.text.replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/^```(?:json)?|```$/g,'').trim()):null}catch(e){if(!own)throw e}
-  const raw=(R.all||(own?[R.heard]:[])).map(x=>P.bn(x)).filter(Boolean),said=(P.bn(r?.heard)||raw[0]||'').slice(0,600),alone=own&&!r,miss=(Array.isArray(r?.missed)?r.missed:[]).map(x=>P.bn(x).slice(0,40)).filter(Boolean).slice(0,5);
+/* One recording in, the words and the records out. The mic test uses it too. */
+async function understand(audio){const R=await Store.listen({prompt:listen(),ask:prompt('[[HEARD]]'),audio,json:true,ear:EAR}),own=R.heard!==undefined;let r=null;try{r=R.text?JSON.parse(R.text.replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/^```(?:json)?|```$/g,'').trim()):null}catch(e){if(!own)throw e}
+ const raw=(R.all||(own?[R.heard]:[])).map(x=>P.bn(x)).filter(Boolean),said=(P.bn(r?.heard)||raw[0]||'').slice(0,600),miss=(Array.isArray(r?.missed)?r.missed:[]).map(x=>P.bn(x).slice(0,40)).filter(Boolean).slice(0,5);
+ return{r,raw,said,miss,l:own&&!r?P.read(said,cfg):(Array.isArray(r?.items)?r.items:[]).map(clean).filter(Boolean)}}
+async function hear(){if(busy||!held)return;if(!ready||!cfg){hint('ডেটা খুলছে, একটু পরে আবার পাঠান।');waits(true);return}busy=true;$('go').disabled=true;waits(false);hint('শুনে বুঝছি…');
+ try{const{r,raw,said,miss,l}=await understand(held);
   if(said){$('heard').textContent='আপনি বলেছেন: "'+said+'"';if(raw.length&&!(raw.length===1&&raw[0]===said)){const d=document.createElement('details');d.className='sm';d.style.opacity='.8';d.innerHTML='<summary>মাইক হুবহু যা শুনেছে</summary>';for(const x of raw){const p=document.createElement('p');p.textContent=x;d.append(p)}$('heard').append(d)}$('heard').hidden=false}
-  if(r?.question){held=null;await answer(said);return}
-  const l=alone?P.read(said,cfg):(Array.isArray(r?.items)?r.items:[]).map(clean).filter(Boolean);if(!l.length){held=null;hint(miss.length?missed(miss):said?'টাকার অঙ্ক পাইনি। অঙ্কসহ আবার বলুন।':'কথা বোঝা যায়নি, আবার বলুন।');return}
-  held=null;await show(l,miss.length>0);if(said&&l.length)$('heard').hidden=false;if(miss.length)hint(missed(miss,true))
- }catch(e){$('again').hidden=false;hint((e.code==='rate_limited'?'এখন চাপ বেশি, এক মিনিট পরে আবার পাঠান।':e.http===402?(e.who||'AI')+'-এর ক্রেডিট শেষ।':[400,401,403].includes(e.http)?(e.who||'AI')+'-এর কী কাজ করছে না। শিটের মেনু থেকে আবার বসান।':e.name==='TypeError'||e.name==='TimeoutError'||navigator.onLine===false?'ইন্টারনেট নেই বা ধীর।':'AI উত্তর দেয়নি।')+' রেকর্ডিংটা রাখা আছে।')}
+  if(r?.question){dropHeld();await answer(said);return}
+  if(!l.length){dropHeld();hint(miss.length?missed(miss):said?'টাকার অঙ্ক পাইনি। অঙ্কসহ আবার বলুন।':'কথা বোঝা যায়নি, আবার বলুন।');return}
+  await show(l,miss.length>0);dropHeld();if(said&&l.length)$('heard').hidden=false;if(miss.length)hint(missed(miss,true))
+ }catch(e){waits(true);hint((e.code==='rate_limited'?'এখন চাপ বেশি, এক মিনিট পরে আবার পাঠান।':e.http===402?(e.who||'AI')+'-এর ক্রেডিট শেষ।':[400,401,403].includes(e.http)?(e.who||'AI')+'-এর কী কাজ করছে না। শিটের মেনু থেকে আবার বসান।':e.name==='TypeError'||e.name==='TimeoutError'||navigator.onLine===false?'ইন্টারনেট নেই বা ধীর।':'AI উত্তর দেয়নি।')+' রেকর্ডিংটা এই ফোনে ২৪ ঘণ্টা রাখা থাকবে।')}
  finally{busy=false;$('go').disabled=false}}
-$('recOk').onclick=()=>recEnd();$('recX').onclick=()=>recEnd(true);$('again').onclick=()=>hear();document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)recEnd()});
+$('recOk').onclick=()=>recEnd();$('recX').onclick=()=>recEnd(true);$('again').onclick=()=>hear();$('againX').onclick=()=>{dropHeld();hint('রেকর্ডিং মুছে ফেলা হয়েছে।')};document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)recEnd(false,'cut')});
+/* After a reload: first the cards that were waiting for a tap, else the recording that never became words. */
+async function back(){const n=cardsBack();if(n){hint(`আগের ${n}টি হিসাব সেভ করা হয়নি। মিলিয়ে দেখে সেভ করুন।`);return}const a=await Draft.load();if(!a||rec||held||busy)return;held=a;waits(true);hint('আগের একটা রেকর্ডিং হিসাবে বসেনি। পাঠাবেন, নাকি মুছে দেবেন?')}
 const KB='লেখার ঘরে চাপ দিয়ে কিবোর্ডের মাইক চাপুন, বাংলায় বলুন, তারপর "হিসাবে বসান" চাপুন।';
-$('mic').onclick=()=>{if(rec){recEnd();return}if(smart()){recGo();return}if(!dict){$('txt').focus();hint(KB);return}if(on){dict.stop().then(()=>go());return}base=$('txt').value;dict.start(lang?{language:lang}:undefined).catch(e=>{hint(e.code==='unavailable'&&lang?(lang='','বাংলা ভয়েস চালু হলো না। আবার মাইক চাপুন, অথবা কিবোর্ডের মাইক ব্যবহার করুন।'):e.code==='unavailable'||e.code==='not_granted'?(dict=null,'মাইক চালু নেই। '+KB):e.code==='stopped'?'':'মাইক চালু হয়নি, আবার চাপুন।')})};
+$('mic').onclick=()=>{if(rec){recEnd();return}if(smart()){recGo();return}if(Store.info().mic&&!Recorder.ok()){$('txt').focus();hint('এই ব্রাউজারে রেকর্ড করা যায় না। '+(IOS?'Safari':'Chrome')+' দিয়ে খুলুন, অথবা কিবোর্ডের মাইক ব্যবহার করুন।');return}if(!dict){$('txt').focus();hint(KB);return}if(on){dict.stop().then(()=>go());return}base=$('txt').value;dict.start(lang?{language:lang}:undefined).catch(e=>{hint(e.code==='unavailable'&&lang?(lang='','বাংলা ভয়েস চালু হলো না। আবার মাইক চাপুন, অথবা কিবোর্ডের মাইক ব্যবহার করুন।'):e.code==='unavailable'||e.code==='not_granted'?(dict=null,'মাইক চালু নেই। '+KB):e.code==='stopped'?'':'মাইক চালু হয়নি, আবার চাপুন।')})};
 const showLang=()=>{$('lng').textContent='মাইক: '+(lang==='en'?'English':'বাংলা');$('lng').setAttribute('aria-label','মাইকের ভাষা বদলান, এখন '+(lang==='en'?'ইংরেজি':'বাংলা'))};showLang();
 $('lng').onclick=()=>{if(on)return;lang=lang==='en'?'bn':'en';try{localStorage.setItem('lang',lang)}catch{}showLang();hint(lang==='en'?'মাইক এখন ইংরেজি শুনবে। যেমন: Transportation 100 taka, CNG fare':'মাইক এখন বাংলা শুনবে। ইংরেজি শব্দ মিশিয়েও বলতে পারেন।')};
 $('go').onclick=()=>on?dict.stop().then(go):go();$('man').onclick=()=>cfg?edit({}):hint('ডেটা খুলছে…');
 const keep=()=>{try{localStorage.setItem('draft',$('txt').value)}catch{}};$('txt').oninput=keep;
+
+/* ---- microphone test ---- */
+const TEST=[['আজ ফুড বাবদ খরচ ৩২০ টাকা',['E',320,'Food','Cash',0]],['রিকশা ভাড়া ৮০ টাকা',['E',80,'Transportation','Cash',0]],['গতকাল মেডিসিন বাবদ ৫০০ টাকা',['E',500,'Medicine','Cash',1]],['ফুড ৪৫০ প্লাস ২১০ টাকা',['E',660,'Food','Cash',0]],['আদার্স ইনকাম ৫০০ টাকা সিটি ব্যাংকে',['I',500,'Others','City Bank',0]],
+['শপিং বাবদ দুই হাজার টাকা বিকাশে',['E',2000,'Shopping','Bkash',0]],['তিন দিন আগে বাজার বাবদ খরচ তিন হাজার টাকা',['E',3000,'Food','Cash',3]],['ট্রান্সপোর্টেশন খরচ পাঁচশো টাকা',['E',500,'Transportation','Cash',0]],['ওয়াইফকে দিলাম এক হাজার টাকা সিটি ব্যাংক থেকে',['E',1000,'Wife','City Bank',0]],['মোবাইল রিচার্জ ১০০ টাকা বিকাশ থেকে',['E',100,'Mobile Recharge','Bkash',0]],
+['আজ ফুড ১৫০ টাকা আর রিকশা ৬০ টাকা',['E',150,'Food','Cash',0],['E',60,'Transportation','Cash',0]],['Transportation cost is 100 taka',['E',100,'Transportation','Cash',0]],['বেতন পেলাম পঁচিশ হাজার টাকা সিটি ব্যাংকে',['I',25000,'Salary','City Bank',0]],['ইন্টারনেট বিল দিলাম ৮০০ টাকা',['E',800,'Internet Bill','Cash',0]],['ফুড ৫০০ টাকা না ৬০০ টাকা',['E',600,'Food','Cash',0]],
+['ডাক্তার দেখালাম বারোশো টাকা',['E',1200,'Doctor','Cash',0]],['নাস্তা তিনটা ৫০ টাকা করে',['E',150,'Food','Cash',0]],['Others income 1500 taka Southeast Bank',['I',1500,'Others','Southeast Bank Limited',0]],['আম্মুকে দিলাম দেড় হাজার টাকা',['E',1500,'Mother','Cash',0]],['গতকাল সিএনজি ২৫০ টাকা, লাঞ্চ ৩০০ টাকা, আর ওষুধ ১২০ টাকা',['E',250,'Transportation','Cash',1],['E',300,'Food','Cash',1],['E',120,'Medicine','Cash',1]]];
+const want=w=>w.slice(1).map(([k,m,c,a,ago])=>{const d=new Date();d.setDate(d.getDate()-ago);return[k,m,c,a,P.iso(d)]});
+/* full: every field of every entry right. part: every amount is there, some other field is wrong. */
+function judge(W,l){const left=l.map(t=>[t.k,t.m,t.c,t.a,t.d]),bad=[];let amounts=true;for(const w of W){let i=left.findIndex(x=>w.every((v,n)=>v===x[n]));if(i<0)i=left.findIndex(x=>x[1]===w[1]);if(i<0){amounts=false;bad.push('টাকা '+w[1]);continue}const x=left.splice(i,1)[0];['ধরন','','ক্যাটাগরি','হিসাব','তারিখ'].forEach((n,j)=>{if(x[j]!==w[j])bad.push(n+' '+(j?x[j]:KN[x[j]]))})}if(left.length)bad.push('বাড়তি '+left.length+'টি');return{r:!bad.length?'full':amounts&&!left.length?'part':'bad',bad}}
+let mt=(()=>{try{const x=JSON.parse(localStorage.getItem('mtest'));if(Array.isArray(x?.res))return x}catch{}return null})(),mtRec=null,mtBusy=false,mtMsg='';
+const RN={full:'ঠিক',part:'আংশিক ভুল',bad:'ভুল',rec:'রেকর্ড হয়নি',net:'পাঠানো যায়নি'},mtKeep=()=>{try{mt?localStorage.setItem('mtest',JSON.stringify(mt)):localStorage.removeItem('mtest')}catch{}};
+const mtReport=()=>{const c=k=>mt.res.filter(x=>x.r===k).length,n=mt.res.length;return[`মাইক পরীক্ষা, ${today()}, ${IOS?'iPhone':'Android'}${APP()?' (অ্যাপ)':' (ব্রাউজার)'}`,`১. রেকর্ড হয়েছে: ${n-c('rec')}/${n}`,`২. কথা লেখা হয়েছে: ${mt.res.filter(x=>x.said).length}/${n}`,`৩. হিসাব: ঠিক ${c('full')}, আংশিক ভুল ${c('part')}, ভুল ${c('bad')}`,...mt.res.map((x,i)=>`${i+1}. ${RN[x.r]}${x.q?' [ফিল্টার চালু]':''} | বলার কথা: ${TEST[i][0]}${x.r==='full'?'':` | শুনেছে: ${(x.raw?.length?x.raw:[x.said||'কিছু না']).join(' // ')}${x.bad?.length?' | ভুল: '+x.bad.join(', '):''}`}`)].join('\n')};
+function mtDraw(){const e=$('mt');if(!mt){e.innerHTML='<button class="sec" data-mt="go" style="margin-top:8px">পরীক্ষা শুরু</button>';return}const n=mt.res.length;
+ if(n>=TEST.length){e.innerHTML=`<div class="note"><pre class="sm" style="white-space:pre-wrap;font:inherit;margin:0">${esc(mtReport().split('\n').slice(0,4).join('\n'))}</pre></div><div class="row wr" style="margin-top:8px"><button class="pri" data-mt="copy">পুরো ফল কপি করুন</button><button class="lnk" data-mt="go">আবার শুরু</button></div>`;return}
+ const p=mt.res[n-1];e.innerHTML=`<div class="note"><p class="sm dim">${n+1}/${TEST.length}, এটা পড়ুন:</p><p style="font-size:20px;font-weight:600;margin-top:4px">${esc(TEST[n][0])}</p></div>${mtMsg?`<p class="sm" style="margin-top:8px">${esc(mtMsg)}</p>`:p?`<p class="sm" style="margin-top:8px">আগেরটা: <b>${RN[p.r]}</b>${p.bad?.length?' ('+esc(p.bad.join(', '))+')':''}${p.said?'<br>শুনেছে: '+esc(p.said):''}</p>`:''}<div class="row wr" style="margin-top:8px"><button class="pri" data-mt="rec" ${mtBusy?'disabled':''}>${mtBusy?'বুঝছি…':mtRec?'বলা শেষ':'মাইক চাপুন'}</button>${mtRec||mtBusy?'':`${p?'<button class="lnk" data-mt="redo">আগেরটা আবার</button>':''}<button class="lnk" data-mt="stop">বন্ধ করুন</button>`}</div>`}
+async function mtEnd(){const R=mtRec;if(!R)return;mtRec=null;mtBusy=true;mtMsg='';mtDraw();const x={r:'rec',q:$('quiet').checked?1:0};let a=null;try{a=await R.stop()}catch{}
+ if(a)try{const u=await understand(a);x.said=u.said;x.raw=u.raw;if(u.said||u.l.length){const j=judge(want(TEST[mt.res.length]),u.l);x.r=j.r;x.bad=j.bad}else x.r='bad'}catch(e){mtBusy=false;mtMsg=e.code==='rate_limited'?'এখন চাপ বেশি, একটু পরে এই বাক্যটাই আবার বলুন।':'পাঠানো যায়নি। ইন্টারনেট দেখে এই বাক্যটাই আবার বলুন।';mtDraw();return}
+ mtBusy=false;mt.res.push(x);mtKeep();mtDraw()}
+$('mt').onclick=async e=>{const d=e.target.closest('[data-mt]')?.dataset.mt;if(!d||mtBusy)return;if(d==='go'){if(!cfg||!Recorder.ok()){mtMsg='';$('mt').innerHTML='<p class="sm danger">আগে উন্নত মাইক চালু থাকতে হবে।</p>';return}mt={res:[]}}else if(d==='stop')mt=null;else if(d==='redo')mt.res.pop();else if(d==='copy'){try{await navigator.clipboard.writeText(mtReport());toast('কপি হয়েছে')}catch{toast('কপি হয়নি')}return}
+ else if(d==='rec'){if(mtRec)return mtEnd();if(rec||busy)return;mtBusy=true;try{mtRec=await Recorder.start(()=>mtEnd())}catch(x){mtMsg=micWhy(x.code);mtBusy=false;mtDraw();return}mtBusy=false;mtMsg='শুনছি…'}if(d!=='rec')mtMsg='';mtKeep();mtDraw()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mtRec){mtRec.cancel();mtRec=null;mtMsg='রেকর্ডিং থেমে গেছে, এই বাক্যটা আবার বলুন।';mtDraw()}});
+try{$('quiet').checked=localStorage.getItem('quiet')==='1'}catch{}$('quiet').onchange=e=>{try{localStorage.setItem('quiet',e.target.checked?'1':'0')}catch{}};mtDraw();
 
 /* ---- events ---- */
 const goTab=t=>{tab=t;try{history.replaceState(null,'','#'+t)}catch{}render();scrollTo(0,0)};
@@ -580,7 +629,7 @@ render();
 {const B=$('sync');let k='';
  Store.onStatus((x,d)=>{k=x??k;const n=Store.pending();B.textContent=!Store.linked()?'':k==='busy'?'সিংক হচ্ছে…':k==='key'?'কোড মিলছে না':k==='fail'?'সিংক হয়নি':k==='off'?(n?n+'টি অপেক্ষায়':'অফলাইন'):n?n+'টি অপেক্ষায়':'সিংক আছে';if(k==='key'&&x)toast('সংযোগ কোড বদলে গেছে। হিসাব পাতার সেটিংস থেকে আবার যুক্ত করুন।');if(x==='fail'&&d)toast('সিংক হয়নি: '+d);caps()});
  Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].err.message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
- const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;const mic=Recorder.ok();$('lng').hidden=!Voice.live()||mic;$('aiT').textContent=`উন্নত মাইক: ${mic?'চালু':'বন্ধ'}। বোঝার AI: ${ai?'চালু':'বন্ধ'}।`+(mic&&ai?'':' শিটের "আমার হিসাব" মেনু থেকে কী বসালে দুই ফোনেই চালু হবে।')};
+ const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;const mic=Recorder.ok();$('lng').hidden=!Voice.live()||mic;$('aiT').textContent=`উন্নত মাইক: ${mic?'চালু':'বন্ধ'}। বোঝার AI: ${ai?'চালু':'বন্ধ'}।`+(mic&&ai?'':' শিটের "আমার হিসাব" মেনু থেকে কী বসালে দুই ফোনেই চালু হবে।')+(Store.info().left?` ${Store.info().left}টি পুরোনো রেকর্ডিং Speechmatics থেকে মোছা বাকি, নিজে থেকে আবার চেষ্টা হবে।`:'')};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
   Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… থেমে থেমে বলতে পারেন। শেষ হলে মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});
@@ -588,13 +637,13 @@ render();
   db=Store.db;
   db.collection('months').onSnapshot(s=>{tx=[];for(const d of s.docs)for(const[id,t]of Object.entries(d.data().t))tx.push({id,...t});tx.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:(b.u||0)-(a.u||0));byId=Object.fromEntries(tx.map(t=>[t.id,t]))});
   for(const c in col)db.collection(c).onSnapshot(s=>{col[c]=s.docs.map(d=>({id:d.id,...d.data()}))});
-  db.doc('app/config').onSnapshot(s=>{const c=s.data();if(c){cfg={...c,set:{defE:'Cash',defI:'City Bank',direct:0,...c.set}};ready=true}render()});
+  db.doc('app/config').onSnapshot(s=>{const c=s.data();if(c){cfg={...c,set:{defE:'Cash',defI:'City Bank',direct:0,...c.set}};ready=true;if(!window.__back){window.__back=1;back()}}render()});
   Store.sync();setInterval(()=>document.hidden||Store.sync(),30000);addEventListener('online',()=>Store.sync());document.addEventListener('visibilitychange',()=>document.hidden||Store.sync())};
  $('join').onclick=async()=>{const e=$('joinE');$('join').disabled=true;e.textContent='শিটের সাথে যুক্ত হচ্ছে…';try{await Store.connect($('code').value);$('code').value='';e.textContent='';start()}catch(x){e.textContent=x.code==='format'?'পুরো কোডটা বসান। এটা https:// দিয়ে শুরু, মাঝে /exec# থাকবে।':x.code==='key'?'কোড মিলছে না। শিট থেকে আবার কপি করুন।':x.code==='fail'?'শিটে সমস্যা: '+x.detail:'সংযোগ হয়নি। ইন্টারনেট দেখুন, আর Deploy-তে "Anyone" দেওয়া আছে কি না দেখুন।'}$('join').disabled=false};
  $('cp').onclick=async()=>{try{const t=await(await fetch('Code.gs.txt',{cache:'no-store'})).text();await navigator.clipboard.writeText(t);$('cp').textContent='কপি হয়েছে'}catch{$('cp').textContent='কপি হয়নি, আবার চাপুন'}};
  $('forget').onclick=()=>{const n=Store.pending();ask('সংযোগ খুলবেন?',`<p style="margin-top:10px">${n?`<b class="danger">${n}টি হিসাব এখনো শিটে যায়নি, খুললে হারিয়ে যাবে।</b> `:''}শিটের ডেটা থাকবে, শুধু এই ফোন থেকে মুছে যাবে।</p>`,()=>Store.forget(),null,'খুলুন')};
  if(Store.linked())start();else document.body.classList.add('setup');
- if('serviceWorker'in navigator){const had=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!on&&!dlg.open&&!$('txt').value&&!$('res').childElementCount&&!$('code').value)location.reload()});navigator.serviceWorker.register('sw.js').catch(()=>{})}}
+ if('serviceWorker'in navigator){const had=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!on&&!rec&&!held&&!busy&&!mtRec&&!mtBusy&&!dlg.open&&!$('txt').value&&!$('res').childElementCount&&!$('code').value)location.reload()});navigator.serviceWorker.register('sw.js').catch(()=>{})}}
 }
 </script>
 </body>
