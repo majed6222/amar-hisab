@@ -163,4 +163,18 @@ test('microphone: Deepgram hears, Qwen understands, keys never leave the script'
   s.net.calls.length = 0; assert.equal(s.post(JSON.stringify({ key: 'wrong', ai: q })).error, 'key'); assert.equal(s.net.calls.length, 0);
 });
 
+test('sums said out loud become one entry, worked out by the app', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
+  const cfg = { cats: { Food: E, Transportation: E, Medicine: E, Others: { t: 'B' } }, accts: { Cash: {}, Bkash: {}, 'City Bank': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
+  const read = s => P.read(s, cfg, new Date(2026, 11, 17)).map(t => [t.k + t.m, t.c, t.a, t.d.slice(8), t.n].join('/')).join(' + ');
+  for (const [s, want] of [
+    ['রবিবার ফুড বাবদ খরচ 660 টাকা, না 450 প্লাস 210', 'E660/Food/Cash/13/[split: 450+210]'], ['রবিবার ফুড বাবদ খরচ ৪৫০ প্লাস ২১০ টাকা', 'E660/Food/Cash/13/[split: 450+210]'], ['ফুড ৪৫০ টাকা যোগ ২১০ টাকা যোগ ৪০ টাকা বিকাশে', 'E700/Food/Bkash/17/[split: 450+210+40]'],
+    ['ফুড চারশো পঞ্চাশ প্লাস দুইশো দশ টাকা', 'E660/Food/Cash/17/[split: 450+210]'], ['Food 450 plus 210 taka', 'E660/Food/Cash/17/[split: 450+210]'], ['ফুড 450+210 লাঞ্চ', 'E660/Food/Cash/17/লাঞ্চ | [split: 450+210]'],
+    ['ফুড ৪৫০ আর ২১০ মোট ৬৬০ টাকা', 'E660/Food/Cash/17/[split: 450+210]'], ['ফুড ৫০০ মাইনাস ৫০ টাকা', 'E450/Food/Cash/17/[500-50]'], ['ফুড ৩টা ৫০ টাকা করে', 'E150/Food/Cash/17/[3×50]'], ['ফুড ৫০ টাকা করে ৩টা', 'E150/Food/Cash/17/[3×50]'],
+    ['ফুড ৫০০ টাকা না ৬০০ টাকা', 'E600/Food/Cash/17/'], ['ফুড ৫০০ টাকা সরি ৬০০ টাকা', 'E600/Food/Cash/17/'], ['ফুড ৪৫০ প্লাস ২১০ আর রিকশা ৮০ টাকা', 'E660/Food/Cash/17/[split: 450+210] + E80/Transportation/Cash/17/রিকশা'],
+    ['ফুড ৪৫০ টাকা আর রিকশা ২১০ টাকা', 'E450/Food/Cash/17/ + E210/Transportation/Cash/17/রিকশা'], ['২টা বার্গার ৩০০ টাকা', 'E300/Food/Cash/17/২টা বার্গার'.replace('২', '2')], ['ফুড ২৫০ টাকা নাস্তা', 'E250/Food/Cash/17/নাস্তা']
+  ]) assert.equal(read(s), want, s);
+  for (const [e, v] of [['450+210', 660], ['3*50', 150], ['(100+50)*2', 300], ['500-50', 450], ['100/3', 33.33], ['3×50', 150], ['', null], ['1+', null], ['alert(1)', null], ['1/0', null], ['2**9', null], ['450+210;x', null]]) assert.equal(P.calc(e), v, e);
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();
