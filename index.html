@@ -204,13 +204,26 @@ function date(s,now){const d=new Date(now.getFullYear(),now.getMonth(),now.getDa
  else if(/আজ(কে)?|today/.test(s)){f=true;cut(/আজ(কে)?(?=\s|$)|today/)}
  else{const w=WD.findIndex(x=>new RegExp(x.normalize('NFC')+'বার').test(s));if(w>=0){d.setDate(d.getDate()-((d.getDay()-w+7)%7));f=true;cut(new RegExp('(গত\\s*)?'+WD[w].normalize('NFC')+'বার(ে)?'))}}
  return{s,d:iso(d),f}}
+/* Several amounts in one breath, with no "আর" between them. */
+const NF=s=>s.normalize('NFC'),UNIT=NF('(?:টি|টা(?!কা)|খানা|কেজি|কেজির|গ্রাম|লিটার|পিস|প্যাকেট|ডজন|হালি|জন|দিন|মাস|বার|বছর|তারিখ|ই|শে|লা|রা|ঠা|%|kg|gb|জিবি|এমবি|'+MON.map(a=>a.join('|')).join('|')+')');
+const VERB=new RegExp(NF('^(?:খরচ|হয়েছে|হইছে|হলো|করেছি|করলাম|করছি|দিলাম|দিয়েছি|দিছি|দিসি|গেছে|গেল|লাগছে|লেগেছে|লাগলো|পেয়েছি|পেলাম|পাইছি|পাইসি|পাইলাম|কিনলাম|কিনেছি|কিনছি|নিলাম|নিয়েছি|আয়|ইনকাম|দিয়ে)$')),ACW=new RegExp(NF('^(?:বিকাশ|বিকাশে|ক্যাশ|ক্যাশে|নগদ|নগদে|সিটি|সাউথইস্ট|ব্যাংক|ব্যাংকে|কার্ডে|থেকে|bkash|cash|city|bank)$'));
+function amounts(p){const l=[...p.matchAll(/(\d+(?:\.\d+)?)(\s*(?:টাকা(?:র|য়)?|taka|tk|৳|\/-))?/g)].map(m=>({i:m.index,e:m.index+m[0].length,tk:!!m[2]})).filter(m=>m.tk||!new RegExp('^\\s*'+UNIT).test(p.slice(m.e))&&!/[a-z]$/.test(p.slice(0,m.i)));return l.some(m=>m.tk)?l.filter(m=>m.tk):l}
+function split(p,now){const A=amounts(p);if(A.length<2)return[{p}];
+ const bare=s=>date(s,now).s.split(/\s+/).filter(w=>w&&!VERB.test(w)&&!ACW.test(w)).length,n=A.length,pre=bare(p.slice(0,A[0].i)),post=bare(p.slice(A[n-1].e)),cut=[];let u=false;
+ const head=(g,acc)=>{const t=g.split(/(\s+)/);let k=0;while(k<t.length&&(!t[k].trim()||VERB.test(t[k])||acc&&ACW.test(t[k])))k++;return t.slice(0,k).join('').length};
+ for(let j=0;j<n-1;j++){const s=A[j].e,g=p.slice(s,A[j+1].i),move=/তুল|ট্রান্সফার|পাঠা/.test(g);
+  if(pre)cut.push(s+head(g,!move));
+  else if(post)cut.push(A[j+1].i);
+  else if(j===0){const t=g.split(/(\s+)/),v=t.findIndex(w=>VERB.test(w));if(v>=0)cut.push(s+t.slice(0,v+1).join('').length);else{u=true;cut.push(s+(t.find(w=>w.trim())?g.search(/\S/)+g.trim().split(/\s+/)[0].length:g.length))}}
+  else cut.push(s+head(g,!move))}
+ return[0,...cut].map((c,j)=>({p:p.slice(c,cut[j]??p.length),u}))}
 function read(raw,cfg,now=new Date()){
  let s=words(digits(raw)),parts=[],acc='';const amt=/(\d+(?:\.\d+)?)\s*(?:টাকা|taka|tk|৳|\/-)/;
  for(const p of s.split(/(?:[,;।\n]|\s(?:আর|এবং|and|তারপর)\s)/)){acc=acc?acc+' '+p:p;if(/\d/.test(p.replace(/\d{1,2}\S*\s*তারিখ/,''))&&date(acc,now).s.match(/\d/)){parts.push(acc);acc=''}}
  if(acc.trim()){if(parts.length)parts[parts.length-1]+=' '+acc;else return[]}
  let carry=null;const out=[];
- for(const p of parts){const D=date(p,now);if(D.f)carry=D.d;let t=D.s,m=t.match(amt)||[...t.matchAll(/(\d+(?:\.\d+)?)/g)].pop();if(!m||!(+m[1]>0))continue;
-  const multi=(t.match(/\d+(?:\.\d+)?\s*(?:টাকা|taka|tk|৳)/g)||[]).length>1;t=t.replace(m[0],' ');
+ for(const{p,u:guess}of parts.flatMap(p=>split(p,now))){const D=date(p,now);if(D.f)carry=D.d;let t=D.s,am=amounts(t),m=t.match(amt)||(am.length&&t.slice(am[am.length-1].i).match(/(\d+(?:\.\d+)?)/))||[...t.matchAll(/(\d+(?:\.\d+)?)/g)].pop();if(!m||!(+m[1]>0))continue;
+  t=t.replace(m[0],' ');const multi=guess||amounts(t).some(x=>+t.slice(x.i).match(/^[\d.]+/)[0]>=20);
   const ac=[];for(const[n,r]of ACC){const x=t.match(r);if(x&&cfg.accts[n]){if(n==='City Bank'&&ac.length&&/^ব্যাংক$/.test(x[0]))continue;ac.push([x.index,n]);t=t.replace(r,c=>' '.repeat(c.length))}}
   let k='E',c='',b='',a;
   if(ac.length===2&&/থেকে|from|তুল|ট্রান্সফার|পাঠা/.test(t)){k='T';ac.sort((x,y)=>x[0]-y[0]);a=ac[0][1];b=ac[1][1]}
@@ -260,11 +273,18 @@ const Store=(()=>{
 const Voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,ios=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
  let P=()=>{},F=()=>{},S=()=>{},cur=null,noSR=!SR||ios;
  const ai=()=>!!Store.info().ai;
- function live(){return new Promise((ok,no)=>{const r=new SR();let fin='',asked=false,ended;const done=new Promise(d=>ended=d);r.lang='bn-BD';r.interimResults=true;r.continuous=false;
-  r.onstart=()=>{S({state:'listening'});ok()};r.onresult=e=>{let t='';fin='';for(const x of e.results)(x.isFinal?fin+=x[0].transcript:t+=x[0].transcript);P({text:(fin+' '+t).trim()})};
-  r.onerror=e=>{if(/not-allowed|service|language|audio-capture/.test(e.error)){noSR=e.error!=='not-allowed'||noSR;no({code:e.error==='not-allowed'?'not_granted':'unavailable'})}};
-  r.onend=()=>{cur=null;P({text:''});if(fin)F({text:' '+fin.trim()});S({state:'idle',reason:asked||!fin?'stopped':'viewer_stopped'});ended();no({code:'stopped'})};
-  cur={stop:()=>{asked=true;r.stop();return done}};S({state:'starting'});r.start()})}
+ /* The browser ends a session at every pause, so a new one starts until a whole session stays silent or the person taps stop. */
+ function live(){return new Promise((ok,no)=>{let asked=false,ended,r,had=false,any=false,bad='';const done=new Promise(d=>ended=d);
+  const finish=why=>{cur=null;P({text:''});S({state:'idle',reason:why});ended();no({code:'stopped'})};
+  const begin=()=>{let fin='',last='';r=new SR();r.lang='bn-BD';r.interimResults=true;r.continuous=false;
+   r.onstart=()=>{S({state:'listening'});ok()};
+   r.onresult=e=>{let t='';fin='';for(const x of e.results)(x.isFinal?fin+=x[0].transcript:t+=x[0].transcript);last=(fin+' '+t).trim();P({text:last})};
+   r.onerror=e=>{if(/not-allowed|service|language|audio-capture/.test(e.error)){noSR=e.error!=='not-allowed'||noSR;bad='upstream_error';no({code:e.error==='not-allowed'?'not_granted':'unavailable'})}else if(e.error==='network')bad='upstream_error'};
+   r.onend=()=>{const t=(fin||last).trim();if(t){F({text:(had?', ':' ')+t});P({text:''});any=true;had=/([0-9০-৯]|টাকা)$/.test(t)}
+    if(bad)return finish(any?'stopped':bad);if(asked)return finish('stopped');if(document.hidden)return finish('stopped');
+    if(t){try{begin();return}catch{}}finish(any?'viewer_stopped':'stopped')};
+   r.start()};
+  cur={stop:()=>{asked=true;try{r.stop()}catch{finish('stopped')}return done}};S({state:'starting'});begin()})}
  async function wav(blob){const C=new(window.AudioContext||window.webkitAudioContext)(),b=await C.decodeAudioData(await blob.arrayBuffer());C.close();const n=Math.ceil(b.duration*16000),o=new OfflineAudioContext(1,n,16000),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();const x=(await o.startRendering()).getChannelData(0),v=new DataView(new ArrayBuffer(44+n*2)),w=(i,t)=>[...t].forEach((c,k)=>v.setUint8(i+k,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]))*32767,true);
   const u=new Uint8Array(v.buffer);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(t)}
@@ -450,7 +470,7 @@ render();
  const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;$('aiT').textContent=ai?'AI চালু আছে।':'AI বন্ধ। শিটের "আমার হিসাব" মেনু থেকে Gemini কী বসালে কথা আরও ভালো বুঝবে, আর iPhone-এর মাইক বাটনও চলবে।'};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
-  Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… বলা শেষ হলে আবার মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});
+  Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… থেমে থেমে বলতে পারেন। শেষ হলে মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});
   dl={save:async({filename,data})=>{const f=new File([data],filename,{type:'text/csv'});if(/iP(hone|ad)/.test(navigator.userAgent)&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')throw e});const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}};$('csv').hidden=false;
   db=Store.db;
   db.collection('months').onSnapshot(s=>{tx=[];for(const d of s.docs)for(const[id,t]of Object.entries(d.data().t))tx.push({id,...t});tx.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:(b.u||0)-(a.u||0));byId=Object.fromEntries(tx.map(t=>[t.id,t]))});
@@ -461,7 +481,7 @@ render();
  $('cp').onclick=async()=>{try{const t=await(await fetch('Code.gs.txt')).text();await navigator.clipboard.writeText(t);$('cp').textContent='কপি হয়েছে'}catch{$('cp').textContent='কপি হয়নি, আবার চাপুন'}};
  $('forget').onclick=()=>{const n=Store.pending();ask('সংযোগ খুলবেন?',`<p style="margin-top:10px">${n?`<b class="danger">${n}টি হিসাব এখনো শিটে যায়নি, খুললে হারিয়ে যাবে।</b> `:''}শিটের ডেটা থাকবে, শুধু এই ফোন থেকে মুছে যাবে।</p>`,()=>Store.forget(),null,'খুলুন')};
  if(Store.linked())start();else document.body.classList.add('setup');
- if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
+ if('serviceWorker'in navigator){const had=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!on&&!dlg.open&&!$('txt').value&&!$('res').childElementCount&&!$('code').value)location.reload()});navigator.serviceWorker.register('sw.js').catch(()=>{})}}
 }
 </script>
 </body>
