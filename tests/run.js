@@ -136,4 +136,16 @@ test('English spoken to a Bengali microphone, and category plus reason in one go
   ]) assert.equal(read(s), want, s); return '21 sentences';
 });
 
+test('bank names however the microphone spells them', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' };
+  const cfg = { cats: { Food: E, 'Electricity Bill': E, Others: { t: 'B' } }, accts: { Cash: {}, Bkash: {}, 'City Bank': {}, 'Southeast Bank Limited': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
+  const read = s => m.exports.read(s, cfg, new Date(2026, 11, 17)).map(t => [t.k + t.m, t.a + (t.b ? '>' + t.b : ''), t.n].join('/')).join(' + '); let n = 0;
+  for (const [acct, names] of Object.entries({
+    'City Bank': ['City Bank', 'Citi Bank', 'Citibank', 'CitiBank', 'citybank', 'CITI', 'C I T I Bank', 'C.I.T.Y. Bank', 'siti bank', 'Cituy Bank', 'Citee bank', 'Cities Bank', 'সিটি ব্যাংক', 'সিটিব্যাংক', 'সিটি ব্যাঙ্ক', 'সিটি ব্যাংকে', 'সিটি ব্যাংক থেকে', 'Citi Bank থেকে', 'from Citibank', 'ব্যাংক থেকে'],
+    Bkash: ['bKash', 'Bikash', 'Vikas', 'B cash', 'be cash', 'বিকাশ', 'বিকাশে', 'বিক্যাশ', 'বিকাশ থেকে'], 'Southeast Bank Limited': ['Southeast Bank', 'South East Bank', 'সাউথইস্ট ব্যাংক', 'সাউথ ইস্ট ব্যাংক', 'সাউথইস্ট ব্যাঙ্ক থেকে'], Cash: ['cash', 'ক্যাশ', 'নগদ', 'ক্যাশে', 'কেশ']
+  })) for (const x of names) { n++; assert.equal(read('Food 250 taka ' + x), 'E250/' + acct + '/', x); assert.equal(read('ফুড ২৫০ টাকা লাঞ্চ ' + x), 'E250/' + acct + '/লাঞ্চ', x); assert.equal(read('Food 250 taka ' + x + ' lunch'), 'E250/' + acct + '/lunch', x); }
+  assert.equal(read('Transfer 5000 taka from Citibank to bKash'), 'T5000/City Bank>Bkash/'); assert.equal(read('Citibank থেকে ক্যাশ তুললাম ৫০০০ টাকা'), 'T5000/City Bank>Cash/');
+  assert.equal(read('Electricity bill 1500 taka'), 'E1500/Cash/'); assert.equal(read('ইলেকট্রিসিটি বিল ১৫০০ টাকা'), 'E1500/Cash/'); assert.equal(read('Food 250 taka cashew nut'), 'E250/Cash/cashew nut'); return n + ' spellings, 3 sentences each';
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();
