@@ -196,6 +196,14 @@ test('Hindi letters in Bengali places become readable Bangla', () => {
   for (let c = 0x980; c < 0xa00; c++) { const x = P.bn(String.fromCharCode(c)); assert.ok(!/[\u098d\u098e\u0991\u0992\u09a9\u09b1\u09b3-\u09b5\u09c5\u09c6\u09c9\u09ca]/.test(x)); }
 });
 
+test('"ফুড বাবদ" misheard as football is Food, a real football cost is left alone', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
+  const cfg = { cats: { Food: E, Others: { t: 'B' } }, accts: { Cash: {}, 'City Bank': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
+  const read = s => P.read(s, cfg, new Date(2026, 11, 17)).map(t => [t.k + t.m, t.c, t.a, t.d.slice(8), t.n].join('/')).join(' + ');
+  assert.equal(read('রবিবার আদার্স ইনকাম 500 টাকা সিটি ব্যাংকে আর ফুটবল খরচ আজকে 450+210 ক্যাশে।'), 'I500/Others/City Bank/13/ + E660/Food/Cash/17/[split: 450+210]');
+  assert.equal(read('ফুটবাবদ খরচ ২০০ টাকা'), 'E200/Food/Cash/17/'); assert.match(read('ফুটবল জার্সি ৫০০ টাকা'), /^E500\/Others\/Cash\/17\/ফুটবল জার্সি/);
+});
+
 test('sums said out loud become one entry, worked out by the app', () => {
   const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
   const cfg = { cats: { Food: E, Transportation: E, Medicine: E, Others: { t: 'B' } }, accts: { Cash: {}, Bkash: {}, 'City Bank': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
