@@ -163,21 +163,37 @@ test('microphone: Deepgram hears, Qwen understands, keys never leave the script'
   s.net.calls.length = 0; assert.equal(s.post(JSON.stringify({ key: 'wrong', ai: q })).error, 'key'); assert.equal(s.net.calls.length, 0);
 });
 
-test('microphone: Speechmatics hears Bangla and English, and its copy is deleted', () => {
+test('microphone: two Speechmatics models hear it, and their copies are deleted', () => {
   const s = makeServer(), ask = ai => s.post(JSON.stringify({ key: KEY, ai })), audio = Buffer.from('RIFFsound').toString('base64'), q = { prompt: 'p', ask: 'read <<<[[HEARD]]>>> json', audio, json: true };
   Object.assign(s.props, { SPEECHMATICS: 'SECRET1', GROQ: 'SECRET2' }); assert.equal(live(s).mic, true);
-  const done = { id: 'j1', status: 'done', txt: 'Food ৬৬০ টাকা।\n' }; let job = () => [201, done], text = () => [200, 'চা ৩০ টাকা'], gone = () => [200, {}];
-  s.net.reply = (u, o) => u.includes('groq') ? [200, { choices: [{ message: { content: '{"items":[]}' } }] }] : o.method === 'post' ? job(u, o) : o.method === 'delete' ? gone(u, o) : text(u, o);
-  const run = () => { s.net.calls.length = 0; return ask(q); }, deleted = () => s.net.calls.filter(c => c.o.method === 'delete' && /\/jobs\/j1\?/.test(c.u)).length;
-  assert.deepEqual(run(), { ok: true, heard: 'Food ৬৬০ টাকা।', text: '{"items":[]}' }); assert.equal(deleted(), 1);
-  const a = s.net.calls[0], c = JSON.parse(a.o.payload.config).transcription_config; assert.match(a.u, /wait=40&format=txt/); assert.equal(a.o.headers.Authorization, 'Bearer SECRET1'); assert.equal(Buffer.from(a.o.payload.data_file.bytes).toString(), 'RIFFsound');
-  assert.equal(c.model, 'melia-1'); assert.equal(c.language, 'multi'); assert.deepEqual(c.language_hints, ['bn', 'en']); assert.ok(c.additional_vocab.every(x => x.content.split(' ').every(w => w.length <= 32)));
-  job = () => [201, { id: 'j1', status: 'created' }]; assert.equal(run().heard, 'চা ৩০ টাকা'); assert.equal(deleted(), 1); // slow: fetched after the wait
-  text = () => [404, {}]; assert.deepEqual(run(), { error: 'ai', who: 'Speechmatics', code: 504 }); assert.equal(deleted(), 1); // too slow: still deleted
-  job = () => [201, { id: 'j1', status: 'rejected' }]; assert.equal(run().code, 422); assert.equal(deleted(), 1);
-  job = (u, o) => o.payload.config.includes('melia') ? [400, {}] : [201, done]; assert.equal(run().heard, 'Food ৬৬০ টাকা।'); assert.equal(JSON.parse(s.net.calls[1].o.payload.config).transcription_config.language, 'bn');
-  gone = () => { throw new Error('net'); }; assert.equal(run().ok, true); // failing to delete never costs the words
-  job = () => [401, { error: 'SECRET1' }]; const r = run(); assert.deepEqual(r, { error: 'ai', who: 'Speechmatics', code: 401 }); assert.equal(s.net.calls.length, 1);
+  const cfg = o => JSON.parse(o.payload.config).transcription_config, mel = o => cfg(o).model === 'melia-1', ok = { e: () => [201, { id: 'e1', status: 'done', txt: 'মেডিসিন বাবদ ৩০০\n টাকা।\n' }], m: () => [201, { id: 'm1', status: 'done', txt: 'Medicine ৩০০ টাকা' }] };
+  let e = ok.e, m = ok.m, text = () => [200, 'পরে এল'], gone = () => [200, {}];
+  s.net.reply = (u, o) => u.includes('groq') ? [200, { choices: [{ message: { content: '{"items":[]}' } }] }] : o.method === 'post' ? (mel(o) ? m : e)(u, o) : o.method === 'delete' ? gone(u, o) : text(u, o);
+  const run = (x = q) => { s.net.calls.length = 0; return ask(x); }, deleted = () => s.net.calls.filter(c => c.o.method === 'delete').map(c => c.u.match(/jobs\/(\w+)\?/)[1]).join(), jobs = () => s.net.calls.filter(c => c.o.method === 'post' && c.u.includes('speechmatics')).map(c => cfg(c.o));
+  let r = run(); assert.deepEqual(r, { ok: true, heard: 'মেডিসিন বাবদ ৩০০ টাকা।', all: ['মেডিসিন বাবদ ৩০০ টাকা।', 'Medicine ৩০০ টাকা'], text: '{"items":[]}' }); assert.equal(deleted(), 'e1,m1');
+  assert.equal(JSON.parse(s.net.calls.find(c => c.u.includes('groq')).o.payload).messages[0].content, 'read <<<মেডিসিন বাবদ ৩০০ টাকা।\nMedicine ৩০০ টাকা>>> json');
+  const a = s.net.calls[0]; assert.match(a.u, /wait=40&format=txt/); assert.equal(a.o.headers.Authorization, 'Bearer SECRET1'); assert.equal(Buffer.from(a.o.payload.data_file.bytes).toString(), 'RIFFsound');
+  let [j, k] = jobs(); assert.deepEqual([j.model, j.language, j.language_hints, k.model, k.language, k.language_hints], ['enhanced', 'bn', undefined, 'melia-1', 'multi', ['bn', 'en']]);
+  // the app tunes the hearing; anything odd in its wishes is dropped
+  const EAR = new Function(html.match(/const EAR=[\s\S]*?\}\]\}\)\(\);/)[0] + 'return EAR')(); run({ ...q, ear: EAR }); [j, k] = jobs(); assert.equal(j.model, 'enhanced'); assert.equal(k.model, 'melia-1'); assert.ok(j.additional_vocab.some(x => x.content === 'পাঁচশো'));
+  for (const v of [...j.additional_vocab, ...k.additional_vocab]) assert.ok(v.content.split(' ').every(w => w && w.length <= 32), v.content);
+  run({ ...q, ear: [{ model: 'evil' }, null, { model: 'enhanced', language: 'x"y', words: Array(999).fill('ক') }] }); assert.equal(jobs().length, 1); assert.equal(jobs()[0].language, 'bn'); assert.equal(jobs()[0].additional_vocab.length, 300); run({ ...q, ear: 'x' }); assert.equal(jobs().length, 2);
+  // one of the two failing costs nothing
+  e = () => [400, {}]; r = run(); assert.equal(r.heard, 'Medicine ৩০০ টাকা'); assert.equal(r.all.length, 1); assert.equal(deleted(), 'm1');
+  e = () => [201, { id: 'e1', status: 'created' }]; r = run(); assert.equal(r.heard, 'পরে এল'); assert.equal(deleted(), 'e1,m1');
+  text = () => [404, {}]; r = run(); assert.deepEqual(r.all, ['Medicine ৩০০ টাকা']); assert.equal(deleted(), 'e1,m1');
+  m = () => [201, { id: 'm1', status: 'rejected' }]; assert.deepEqual(run(), { error: 'ai', who: 'Speechmatics', code: 504 }); assert.equal(deleted(), 'e1,m1');
+  e = ok.e; gone = () => { throw new Error('net'); }; assert.equal(run().ok, true); // failing to delete never costs the words
+  e = () => [400, {}]; m = () => [401, { error: 'SECRET1' }]; r = run(); assert.deepEqual(r, { error: 'ai', who: 'Speechmatics', code: 401 });
+  e = m = () => [201, { id: 'e1', status: 'done', txt: ' \n' }]; r = run(); assert.equal(r.heard, ''); assert.equal(r.text, undefined); // silence is not an error
+});
+
+test('Hindi letters in Bengali places become readable Bangla', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
+  const cfg = { cats: { Food: E, Wife: E, Others: { t: 'B' } }, accts: { Cash: {}, 'City Bank': {} }, set: { defE: 'Cash', defI: 'City Bank' } };
+  assert.equal(P.bn('আজকে \u09b5\u09beইফ'), 'আজকে ওয়াইফ'); assert.equal(P.bn('ফুড ওষুধ ড়ঢ়য় ৎংঃঁ ৬৬০।'), 'ফুড ওষুধ ড়ঢ়য় ৎংঃঁ ৬৬০।');
+  const l = P.read('আজকে \u09b5\u09beইফ দুই হাজার টাকা সিটিব্যাংক।', cfg, new Date(2026, 11, 17)); assert.equal(l.length, 1); assert.deepEqual([l[0].k, l[0].m, l[0].c, l[0].a], ['E', 2000, 'Wife', 'City Bank']);
+  for (let c = 0x980; c < 0xa00; c++) { const x = P.bn(String.fromCharCode(c)); assert.ok(!/[\u098d\u098e\u0991\u0992\u09a9\u09b1\u09b3-\u09b5\u09c5\u09c6\u09c9\u09ca]/.test(x)); }
 });
 
 test('sums said out loud become one entry, worked out by the app', () => {

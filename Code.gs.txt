@@ -2,7 +2,7 @@
  * আমার হিসাব: গুগল শিট আর ফোনের অ্যাপের মাঝের সংযোগ।
  * শিটের Extensions > Apps Script-এ পুরোটা বসান। নিয়ম অ্যাপের প্রথম পাতায় আছে।
  */
-var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data', TRASH = 'App Trash', VER = 5;
+var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data', TRASH = 'App Trash', VER = 6;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('আমার হিসাব')
@@ -260,24 +260,38 @@ function state_() {
  * Gemini can do both, and is used only where the other two have no key. Keys stay here, in Script Properties; the phones never see them. */
 var WORDS = ['টাকা', 'খরচ', 'ইনকাম', 'আদার্স ইনকাম', 'বেতন', 'ট্রান্সপোর্টেশন', 'সিএনজি', 'রিকশা ভাড়া', 'গাড়ি ভাড়া', 'পাঠাও', 'ফুড', 'নাস্তা', 'লাঞ্চ', 'বাজার', 'মেডিসিন', 'ওষুধ', 'ডাক্তার', 'শপিং', 'মোবাইল রিচার্জ', 'ইলেকট্রিসিটি বিল', 'ইন্টারনেট বিল', 'ফুডপান্ডা', 'বিকাশ', 'সিটি ব্যাংক', 'সাউথইস্ট ব্যাংক', 'ক্যাশ', 'আম্মু', 'গতকাল', 'সানডে'];
 function call_(url, opt) { opt.muteHttpExceptions = true; var r = UrlFetchApp.fetch(url, opt), c = r.getResponseCode(), j = null; try { j = JSON.parse(r.getContentText()); } catch (x) { } return { code: c, j: j || {}, r: r }; }
-/* Speechmatics keeps a finished job for 7 days, so the job is deleted as soon as its words are here. */
+/* Two Speechmatics models hear the same recording at the same time: one is best at Bangla, one at Bangla mixed with English.
+ * The app says which models and hint words to use, so the hearing can be tuned without touching this script again.
+ * Speechmatics keeps a finished job for 7 days, so every job is deleted as soon as its words are here. */
 var SM = 'https://eu1.asr.api.speechmatics.com/v2/jobs/';
-function earSm_(key, audio) {
-  var H = { Authorization: 'Bearer ' + key }, own = props_().getProperty('SM_MODEL'), list = own ? [own] : ['melia-1', 'enhanced'], r, id, text;
-  var EN = ['Transportation', 'Food', 'Others', 'Others income', 'Medicine', 'Shopping', 'Salary', 'Mobile recharge', 'CNG', 'Bkash', 'City Bank', 'Southeast Bank', 'Cash', 'taka'];
+function runs_(want) {
+  var list = (Array.isArray(want) ? want : []).slice(0, 3).map(function (x) {
+    if (!x || ['enhanced', 'standard', 'melia-1'].indexOf(x.model) < 0) return null;
+    var code = function (l) { return /^[a-z_]{2,8}$/.test(l); }, c = { model: x.model, language: x.model === 'melia-1' ? 'multi' : code(x.language) ? x.language : 'bn' };
+    if (x.model === 'melia-1') c.language_hints = (Array.isArray(x.hints) ? x.hints : ['bn', 'en']).filter(code).slice(0, 5);
+    c.additional_vocab = (Array.isArray(x.words) ? x.words : WORDS).slice(0, 300).map(function (w) { return { content: String(w).slice(0, 60) }; });
+    return c;
+  }).filter(Boolean);
+  return list.length ? list : runs_([{ model: 'enhanced', language: 'bn' }, { model: 'melia-1' }]);
+}
+function earSm_(key, audio, want) {
+  var H = { Authorization: 'Bearer ' + key }, bytes = Utilities.base64Decode(audio), ids = [], all = [], bad = 0;
   try {
-    for (var i = 0; i < list.length; i++) {
-      var mix = list[i] === 'melia-1', c = { model: list[i], language: mix ? 'multi' : 'bn', additional_vocab: WORDS.concat(mix ? EN : []).map(function (w) { return { content: w }; }) };
-      if (mix) c.language_hints = ['bn', 'en'];
-      r = call_(SM + '?wait=40&format=txt', { method: 'post', headers: H, payload: { config: JSON.stringify({ type: 'transcription', transcription_config: c }), data_file: Utilities.newBlob(Utilities.base64Decode(audio), 'audio/wav', 'a.wav') } });
-      if (r.code !== 400) break; // 400: this model refused the settings, the other one may not
-    }
-    id = r.j.id; if (r.code !== 201 && r.code !== 200) return { error: 'ai', who: 'Speechmatics', code: r.code };
-    if (r.j.status === 'rejected') return { error: 'ai', who: 'Speechmatics', code: 422 };
-    text = r.j.txt;
-    if (typeof text !== 'string') { var t = call_(SM + id + '/transcript?wait=20&format=txt', { headers: H }); if (t.code !== 200) return { error: 'ai', who: 'Speechmatics', code: t.code === 404 ? 504 : t.code }; text = t.r.getContentText('UTF-8'); }
-    return { heard: text.replace(/\s+/g, ' ').trim() };
-  } finally { if (id) try { call_(SM + id + '?force=true', { method: 'delete', headers: H }); } catch (x) { } }
+    UrlFetchApp.fetchAll(runs_(want).map(function (c) {
+      return { url: SM + '?wait=40&format=txt', method: 'post', headers: H, muteHttpExceptions: true, payload: { config: JSON.stringify({ type: 'transcription', transcription_config: c }), data_file: Utilities.newBlob(bytes, 'audio/wav', 'a.wav') } };
+    })).map(function (r) {
+      var code = r.getResponseCode(), j = {}; try { j = JSON.parse(r.getContentText('UTF-8')) || {}; } catch (x) { }
+      if (j.id) ids.push(j.id); return { code: code, j: j };
+    }).forEach(function (r) {
+      if (r.code !== 201 && r.code !== 200) { if (!bad || bad === 400) bad = r.code; return; }
+      if (r.j.status === 'rejected') { bad = bad || 422; return; }
+      var text = r.j.txt;
+      if (typeof text !== 'string') { var t = call_(SM + r.j.id + '/transcript?wait=12&format=txt', { headers: H }); if (t.code !== 200) { bad = bad || (t.code === 404 ? 504 : t.code); return; } text = t.r.getContentText('UTF-8'); }
+      all.push(text.replace(/\s+/g, ' ').trim());
+    });
+  } finally { ids.forEach(function (id) { try { call_(SM + id + '?force=true', { method: 'delete', headers: H }); } catch (x) { } }); }
+  if (!all.length) return { error: 'ai', who: 'Speechmatics', code: bad };
+  all = all.filter(Boolean); return { heard: all[0] || '', all: all };
 }
 function ear_(key, audio) {
   var go = function (terms) {
@@ -318,8 +332,8 @@ function ai_(q) {
   C.put(slot, String(used + 1), 3700);
   if (!audio) return gq ? head_(gq, prompt, q.json) : gemini_(gm, prompt, '', q.json);
   if (!sm && !dg) return gemini_(gm, prompt, audio, q.json);
-  var h = sm ? earSm_(sm, audio) : ear_(dg, audio); if (h.error) return h;
-  var out = { ok: true, heard: h.heard };
-  if (h.heard && ask && gq) { var t = head_(gq, ask.split('[[HEARD]]').join(h.heard), true); if (t.ok) out.text = t.text; else out.head = t.code; }
+  var h = sm ? earSm_(sm, audio, q.ear) : ear_(dg, audio); if (h.error) return h;
+  var out = { ok: true, heard: h.heard }; if (h.all) out.all = h.all;
+  if (h.heard && ask && gq) { var t = head_(gq, ask.split('[[HEARD]]').join((h.all || [h.heard]).join('\n')), true); if (t.ok) out.text = t.text; else out.head = t.code; }
   return out; // without text, the phone reads the words itself
 }
