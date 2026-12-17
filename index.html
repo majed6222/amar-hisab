@@ -312,7 +312,8 @@ const Store=(()=>{
   resolve(key,how){const o=out[key];if(!o)return;if(how==='drop')delete out[key];else{if(how==='mine'){if(o.err?.cur)o.was=o.err.cur;else delete o.was;o.mine=[]}delete o.err;o.seq=seq=Math.max(seq+1,Date.now())}wr('out',out);fire();return sync()},
   async connect(s){const l=parse(s);if(!l)throw{code:'format'};const r=await post({ops:[]},l);if(r.error)throw{code:r.error,detail:r.message};const{errors,ok,...b}=r;link=l;base=b;wr('link',l);wr('base',b);fire()},
   forget(){for(const k of['link','base','out'])localStorage.removeItem(k);location.reload()},
-  async ai(q){const r=await post({ai:q});if(r.error)throw{code:r.code===429?'rate_limited':r.error,http:r.code};return r.text}}})();
+  async ai(q){return(await this.listen(q)).text},
+  async listen(q){const r=await post({ai:q});if(r.error)throw{code:r.code===429?'rate_limited':r.error,http:r.code,who:r.who};return r}}})();
 
 /* Speech: live recognition where the browser has it. Used only while the AI is off. */
 const Voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,ios=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
@@ -341,7 +342,7 @@ const Recorder=(()=>{
   const ch=[],done=new Promise(ok=>r.onstop=ok),T=setTimeout(onLimit,60000);r.ondataavailable=e=>e.data.size&&ch.push(e.data);
   const end=async()=>{clearTimeout(T);if(r.state!=='inactive')r.stop();await done;off()};
   return{cancel:end,async stop(){await end();return wav(new Blob(ch,{type:r.mimeType||type}))}}}
- return{ok:()=>!!Store.info().ai&&!!window.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia,start}})();
+ return{ok:()=>!!(Store.info().mic??Store.info().ai)&&!!window.MediaRecorder&&!!navigator.mediaDevices?.getUserMedia,start}})();
 </script>
 <script>
 {
@@ -396,7 +397,7 @@ function home(){
  const ds=Array(nd).fill(0);l.forEach(t=>{if(t.k==='E')ds[+t.d.slice(8)-1]+=t.m});const mx=Math.max(...ds),hi=ds.indexOf(mx);
  $('days').innerHTML=ds.map((v,n)=>`<i class="${n===hi&&mx?'t':''}" style="height:${mx?v/mx*100:0}%" title="${n+1}: ${tk(v)}"></i>`).join('');$('dayE').textContent=nd;
  $('dayT').textContent=mx?`সবচেয়ে বেশি ${hi+1} তারিখে, ${tk(mx)}`:'এই মাসে এখনো কোনো খরচ নেই';
- if(!(Store.info().ver>=3))setTimeout(()=>{if($('ins')&&!$('old'))$('ins').insertAdjacentHTML('afterbegin','<div class="note" id="old"><p>শিটের স্ক্রিপ্ট পুরোনো। নতুনটা বসালে মোছা লেনদেন ফেরানো আর দুই ফোনের অমিল ধরা কাজ করবে।</p><button class="lnk" data-script>নতুন স্ক্রিপ্ট কপি করুন</button></div>')});
+ if(!(Store.info().ver>=4))setTimeout(()=>{if($('ins')&&!$('old'))$('ins').insertAdjacentHTML('afterbegin','<div class="note" id="old"><p>শিটের স্ক্রিপ্ট পুরোনো। নতুনটা বসালে ফ্রি উন্নত মাইক চালু করা যাবে।</p><button class="lnk" data-script>নতুন স্ক্রিপ্ট কপি করুন</button></div>')});
  const g=group(l);$('topc').innerHTML=g.slice(0,6).map(([c,v])=>bar(c,v,g[0][1],tk(v)+` · ${Math.round(v/e*100)}%`,`data-cat="${esc(c)}"`)).join('')||'<p class="dim">কিছু নেই</p>';
  $('last').innerHTML=l.slice(0,6).map(t=>row(t,1)).join('')||'<p class="dim">এই মাসে কিছু লেখা হয়নি। ওপরে বলে শুরু করুন।</p>';
  const ins=[],un=tx.filter(t=>t.a===NOA).length,du=dups();
@@ -494,7 +495,7 @@ function card(t,saved){const e=document.createElement('div'),o={t,saved,gone:fal
  o.draw();$('res').append(e);return o}
 async function answer(q){const M={};for(const t of tx)if(t.k!=='T'){const m=M[t.d.slice(0,7)]??={income:0,expense:0,byCategory:{}};m[t.k==='I'?'income':'expense']+=t.m;if(t.k==='E')m.byCategory[t.c]=(m.byCategory[t.c]||0)+t.m}
  const e=document.createElement('div');e.className='card';e.style.whiteSpace='pre-wrap';e.textContent='হিসাব দেখছি…';$('res').replaceChildren(e);
- const data={today:today(),months:M,budgets:Object.fromEntries(Object.entries(cfg.cats).map(([c,v])=>[c,v.b])),balances:Object.fromEntries(Object.entries(balances()).map(([a,x])=>[a,x.v])),recent:tx.slice(0,200).map(t=>[t.d,KN[t.k],t.c,t.a,t.m,t.n])};
+ const data={today:today(),months:M,budgets:Object.fromEntries(Object.entries(cfg.cats).map(([c,v])=>[c,v.b])),balances:Object.fromEntries(Object.entries(balances()).map(([a,x])=>[a,x.v])),recent:tx.slice(0,40).map(t=>[t.d,KN[t.k],t.c,t.a,t.m,t.n])};
  try{const r=await sample(`Answer this person's question about their own money in Bengali, in 1-4 short plain sentences without markdown, using only the data. Amounts in BDT as ৳. Say so if the data can't answer it.\nDATA: ${JSON.stringify(data)}\nQUESTION: ${q}`,{cache:false,onText:({text})=>e.textContent=text});e.textContent=r.text;$('txt').value='';keep();hint('')}catch(x){e.remove();hint(x.code==='rate_limited'?'এখন বেশি চাপ, একটু পরে জিজ্ঞাসা করুন।':'উত্তর আনা যায়নি, আবার চেষ্টা করুন।')}}
 let lang=(()=>{try{return localStorage.getItem('lang')==='en'?'en':'bn'}catch{return'bn'}})(),on=false,base='';
 const smart=()=>typeof Recorder!=='undefined'&&Recorder.ok()&&navigator.onLine!==false;
@@ -506,12 +507,13 @@ async function recGo(){if(busy||rec)return;$('again').hidden=true;$('heard').hid
 async function recEnd(drop){const R=rec;if(!R||R==='wait')return;rec=null;clearInterval(recTick);recUi(false);if(drop){R.cancel();hint('রেকর্ডিং বাদ দেওয়া হয়েছে।');return}
  hint('শুনে বুঝছি…');try{held=await R.stop()}catch{hint('রেকর্ডিং পড়া যায়নি, আবার বলুন।');return}if(!held){hint('কিছু শোনা যায়নি। ফোনটা মুখের কাছে এনে আবার বলুন।');return}await hear()}
 async function hear(){if(busy||!held)return;if(!ready||!cfg){hint('ডেটা খুলছে, একটু পরে আবার পাঠান।');$('again').hidden=false;return}busy=true;$('go').disabled=true;$('again').hidden=true;hint('শুনে বুঝছি…');
- try{const t=await Store.ai({prompt:listen(),audio:held,json:true}),r=JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim()),said=String(r?.heard||'').slice(0,600);
+ try{const R=await Store.listen({prompt:listen(),ask:prompt('[[HEARD]]'),audio:held,json:true}),own=R.heard!==undefined;let r=null;try{r=R.text?JSON.parse(R.text.replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/^```(?:json)?|```$/g,'').trim()):null}catch(e){if(!own)throw e}
+  const said=String((own?R.heard:r?.heard)||'').slice(0,600),alone=own&&!r;
   if(said){$('heard').textContent='আপনি বলেছেন: "'+said+'"';$('heard').hidden=false}
   if(r?.question){held=null;await answer(said);return}
-  const l=(Array.isArray(r?.items)?r.items:[]).map(clean).filter(Boolean);if(!l.length){held=null;hint(said?'টাকার অঙ্ক পাইনি। অঙ্কসহ আবার বলুন।':'কথা বোঝা যায়নি, আবার বলুন।');return}
-  held=null;await show(l)
- }catch(e){$('again').hidden=false;hint((e.code==='rate_limited'?'এখন চাপ বেশি, এক মিনিট পরে আবার পাঠান।':e.http===402?'Gemini-র ক্রেডিট শেষ। AI Studio-তে ক্রেডিট নিন।':[400,401,403].includes(e.http)?'Gemini কী কাজ করছে না। শিটের মেনু থেকে আবার বসান।':e.name==='TypeError'||e.name==='TimeoutError'||navigator.onLine===false?'ইন্টারনেট নেই বা ধীর।':'AI উত্তর দেয়নি।')+' রেকর্ডিংটা রাখা আছে।')}
+  const l=alone?P.read(said,cfg):(Array.isArray(r?.items)?r.items:[]).map(clean).filter(Boolean);if(!l.length){held=null;hint(said?'টাকার অঙ্ক পাইনি। অঙ্কসহ আবার বলুন।':'কথা বোঝা যায়নি, আবার বলুন।');return}
+  held=null;await show(l);if(said&&l.length)$('heard').hidden=false
+ }catch(e){$('again').hidden=false;hint((e.code==='rate_limited'?'এখন চাপ বেশি, এক মিনিট পরে আবার পাঠান।':e.http===402?(e.who||'AI')+'-এর ক্রেডিট শেষ।':[400,401,403].includes(e.http)?(e.who||'AI')+'-এর কী কাজ করছে না। শিটের মেনু থেকে আবার বসান।':e.name==='TypeError'||e.name==='TimeoutError'||navigator.onLine===false?'ইন্টারনেট নেই বা ধীর।':'AI উত্তর দেয়নি।')+' রেকর্ডিংটা রাখা আছে।')}
  finally{busy=false;$('go').disabled=false}}
 $('recOk').onclick=()=>recEnd();$('recX').onclick=()=>recEnd(true);$('again').onclick=()=>hear();document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)recEnd()});
 const KB='লেখার ঘরে চাপ দিয়ে কিবোর্ডের মাইক চাপুন, বাংলায় বলুন, তারপর "হিসাবে বসান" চাপুন।';
@@ -549,7 +551,7 @@ render();
 {const B=$('sync');let k='';
  Store.onStatus((x,d)=>{k=x??k;const n=Store.pending();B.textContent=!Store.linked()?'':k==='busy'?'সিংক হচ্ছে…':k==='key'?'কোড মিলছে না':k==='fail'?'সিংক হয়নি':k==='off'?(n?n+'টি অপেক্ষায়':'অফলাইন'):n?n+'টি অপেক্ষায়':'সিংক আছে';if(k==='key'&&x)toast('সংযোগ কোড বদলে গেছে। হিসাব পাতার সেটিংস থেকে আবার যুক্ত করুন।');if(x==='fail'&&d)toast('সিংক হয়নি: '+d);caps()});
  Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].err.message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
- const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;$('lng').hidden=!Voice.live()||ai;$('aiT').textContent=ai?'উন্নত মাইক চালু আছে।':'উন্নত মাইক বন্ধ। শিটের "আমার হিসাব" মেনু থেকে Gemini কী বসালে দুই ফোনেই চালু হবে।'};
+ const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;const mic=Recorder.ok();$('lng').hidden=!Voice.live()||mic;$('aiT').textContent=`উন্নত মাইক: ${mic?'চালু':'বন্ধ'}। বোঝার AI: ${ai?'চালু':'বন্ধ'}।`+(mic&&ai?'':' শিটের "আমার হিসাব" মেনু থেকে কী বসালে দুই ফোনেই চালু হবে।')};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
   Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… থেমে থেমে বলতে পারেন। শেষ হলে মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});

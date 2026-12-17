@@ -7,7 +7,7 @@ class Text { constructor(t) { this.t = t; } } // a cell forced to plain text
 const plain = v => v instanceof Text ? v.t : v;
 
 function makeServer() {
-  const S = {}, W = { writes: 0, cutAt: Infinity, dead: false, refuse: null, onRead: null };
+  const S = {}, net = { calls: [], reply: () => [500, {}] }, W = { writes: 0, cutAt: Infinity, dead: false, refuse: null, onRead: null };
   const alive = () => { if (W.dead) throw Error('script stopped'); };
   const write = () => { alive(); if (++W.writes >= W.cutAt) { W.dead = true; throw Error('script stopped'); } };
   class Sheet {
@@ -42,10 +42,11 @@ function makeServer() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => props[k] = v }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() { } }) }, CacheService: { getScriptCache: () => ({ get: () => null, put() { } }) },
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
-    Utilities: { getUuid: () => crypto.randomUUID(), formatDate: iso, parseDate: day }
+    UrlFetchApp: { fetch: (u, o) => { net.calls.push({ u, o }); const [c, j] = net.reply(u, o); return { getResponseCode: () => c, getContentText: () => JSON.stringify(j) }; } },
+    Utilities: { base64Decode: x => [...Buffer.from(x, 'base64')], getUuid: () => crypto.randomUUID(), formatDate: iso, parseDate: day }
   };
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '../Code.gs.txt'), 'utf8'), ctx);
-  return { S, W, day, post: body => JSON.parse(ctx.doPost({ postData: { contents: body } }).t), revive() { W.dead = false; W.cutAt = Infinity; W.writes = 0; } };
+  return { S, W, net, props, day, post: body => JSON.parse(ctx.doPost({ postData: { contents: body } }).t), revive() { W.dead = false; W.cutAt = Infinity; W.writes = 0; } };
 }
 
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');

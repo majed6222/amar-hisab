@@ -148,4 +148,19 @@ test('bank names however the microphone spells them', () => {
   assert.equal(read('Electricity bill 1500 taka'), 'E1500/Cash/'); assert.equal(read('ইলেকট্রিসিটি বিল ১৫০০ টাকা'), 'E1500/Cash/'); assert.equal(read('Food 250 taka cashew nut'), 'E250/Cash/cashew nut'); return n + ' spellings, 3 sentences each';
 });
 
+test('microphone: Deepgram hears, Qwen understands, keys never leave the script', () => {
+  const s = makeServer(), ask = ai => s.post(JSON.stringify({ key: KEY, ai })), audio = Buffer.from('RIFFsound').toString('base64'), q = { prompt: 'p', ask: 'read <<<[[HEARD]]>>> json', audio, json: true };
+  assert.equal(ask(q).error, 'noai'); assert.equal(live(s).mic, false); Object.assign(s.props, { DEEPGRAM: 'SECRET1', GROQ: 'SECRET2' }); assert.equal(live(s).mic, true); assert.equal(live(s).ai, true);
+  let dg = u => [200, { results: { channels: [{ alternatives: [{ transcript: ' চা $& ৩০ টাকা ' }] }] } }], gq = () => [200, { choices: [{ message: { content: '{"items":[]}' } }] }];
+  s.net.reply = (u, o) => u.includes('deepgram') ? dg(u, o) : u.includes('groq') ? gq(u, o) : [500, {}];
+  let r = ask(q); assert.deepEqual(r, { ok: true, heard: 'চা $& ৩০ টাকা', text: '{"items":[]}' }); const [a, b] = s.net.calls;
+  assert.match(a.u, /nova-3&language=bn/); assert.match(a.u, /mip_opt_out=true/); assert.equal(Buffer.from(a.o.payload).toString(), 'RIFFsound'); assert.equal(a.o.headers.Authorization, 'Token SECRET1');
+  const body = JSON.parse(b.o.payload); assert.match(body.model, /qwen/); assert.equal(body.reasoning_effort, 'none'); assert.equal(body.messages[0].content, 'read <<<চা $& ৩০ টাকা>>> json');
+  dg = u => u.includes('keyterm') ? [400, {}] : [200, { results: { channels: [{ alternatives: [{ transcript: 'চা' }] }] } }]; assert.equal(ask(q).heard, 'চা'); // hints refused: try without
+  gq = (u, o) => /qwen/.test(o.payload) ? [404, {}] : [200, { choices: [{ message: { content: '{}' } }] }]; assert.equal(ask(q).text, '{}'); // Qwen gone: the next model
+  gq = () => [429, {}]; r = ask(q); assert.equal(r.heard, 'চা'); assert.equal(r.text, undefined); // no head: the words still arrive
+  dg = () => [401, { message: 'SECRET1' }]; r = ask(q); assert.deepEqual(r, { error: 'ai', who: 'Deepgram', code: 401 }); assert.ok(!JSON.stringify([r, live(s)]).includes('SECRET'));
+  s.net.calls.length = 0; assert.equal(s.post(JSON.stringify({ key: 'wrong', ai: q })).error, 'key'); assert.equal(s.net.calls.length, 0);
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();
