@@ -1,0 +1,184 @@
+/**
+ * আমার হিসাব: গুগল শিট আর ফোনের অ্যাপের মাঝের সংযোগ।
+ * শিটের Extensions > Apps Script-এ পুরোটা বসান। নিয়ম অ্যাপের প্রথম পাতায় আছে।
+ */
+var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data';
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('আমার হিসাব')
+    .addItem('সংযোগ কোড দেখান', 'showCode')
+    .addItem('AI কী বসান (Gemini)', 'setAi')
+    .addItem('নতুন কোড বানান (পুরনো ফোন বাদ যাবে)', 'newCode')
+    .addToUi();
+}
+function props_() { return PropertiesService.getScriptProperties(); }
+function key_() {
+  var k = props_().getProperty('KEY');
+  if (!k) { k = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); props_().setProperty('KEY', k); }
+  return k;
+}
+function showCode() {
+  var ui = SpreadsheetApp.getUi(), u = props_().getProperty('URL');
+  if (!u) {
+    var r = ui.prompt('Web app URL', 'Deploy করার পর যে URL পেয়েছেন (শেষে /exec), সেটা এখানে বসান:', ui.ButtonSet.OK_CANCEL);
+    if (r.getSelectedButton() !== ui.Button.OK) return;
+    u = r.getResponseText().trim();
+    if (!/^https:\/\/script\.google\.com\/\S+\/exec$/.test(u)) { ui.alert('URL-টা ঠিক নেই। এটা https://script.google.com/ দিয়ে শুরু আর /exec দিয়ে শেষ হবে।'); return; }
+    props_().setProperty('URL', u);
+  }
+  var h = HtmlService.createHtmlOutput('<p style="font:15px sans-serif">দুই ফোনের অ্যাপে এই কোডটা বসান। এটা পাসওয়ার্ডের মতো, কাউকে দেবেন না।</p><textarea readonly onclick="this.select()" style="width:100%;height:120px;font:13px monospace">' + u + '#' + key_() + '</textarea>').setWidth(480).setHeight(230);
+  ui.showModalDialog(h, 'সংযোগ কোড');
+}
+function newCode() { props_().deleteProperty('KEY'); props_().deleteProperty('URL'); showCode(); }
+function setAi() {
+  var ui = SpreadsheetApp.getUi(), r = ui.prompt('Gemini API key', 'aistudio.google.com থেকে নেওয়া কী বসান। ফাঁকা রেখে OK চাপলে AI বন্ধ হবে।', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var k = r.getResponseText().trim();
+  if (k) props_().setProperty('GEMINI', k); else props_().deleteProperty('GEMINI');
+  ui.alert(k ? 'AI চালু হয়েছে।' : 'AI বন্ধ হয়েছে।');
+}
+
+function doGet() { return out_({ ok: true, app: 'amar-hisab' }); }
+function doPost(e) {
+  var q;
+  try { q = JSON.parse(e.postData.contents); } catch (x) { return out_({ error: 'bad' }); }
+  if (!q || q.key !== key_()) return out_({ error: 'key' });
+  if (q.ai) return out_(ai_(q.ai));
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return out_({ error: 'busy' });
+  try {
+    var errs = apply_(q.ops || []);
+    SpreadsheetApp.flush();
+    var s = state_(); s.errors = errs;
+    return out_(s);
+  } catch (x) { return out_({ error: 'fail', message: String(x && x.message || x) }); }
+  finally { lock.releaseLock(); }
+}
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ---- sheets ---- */
+function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function sh_(n) {
+  var s = ss_().getSheetByName(n);
+  if (s) return s;
+  if (n === TR) { s = ss_().insertSheet(n, ss_().getNumSheets()); s.getRange(1, 1, 1, 6).setValues([['ID', 'Date', 'From', 'To', 'Amount', 'Notes']]); return s; }
+  if (n === DATA) { s = ss_().insertSheet(n, ss_().getNumSheets()); s.getRange(1, 1, 1, 3).setValues([['Kind', 'ID', 'JSON']]); s.hideSheet(); return s; }
+  throw new Error('"' + n + '" নামের ট্যাব পাওয়া যায়নি');
+}
+function tz_() { return ss_().getSpreadsheetTimeZone(); }
+function iso_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()) ? Utilities.formatDate(v, tz_(), 'yyyy-MM-dd') : ''; }
+function day_(s) { return Utilities.parseDate(s, tz_(), 'yyyy-MM-dd'); }
+function txt_(s) { s = String(s == null ? '' : s); return /^[=+\-@']/.test(s) ? "'" + s : s; }
+function grid_(s, from, cols) { var n = s.getLastRow() - from + 1; return n > 0 ? s.getRange(from, 1, n, cols).getValues() : []; }
+function blank_(r) { return r.slice(0, 6).every(function (x) { return x === '' || x === null; }); }
+
+/* Every filled row gets a hidden id in column H, so the same row is known on every phone. */
+function rows_() {
+  var s = sh_(TX), g = grid_(s, FIRST, 8), seen = {}, last = -1;
+  if (s.getRange(FIRST - 1, 8).getValue() !== 'App ID') { s.getRange(FIRST - 1, 8).setValue('App ID'); s.hideColumns(8); }
+  var ids = [], fix = false;
+  for (var i = 0; i < g.length; i++) {
+    if (!blank_(g[i])) last = i;
+    var id = String(g[i][7] || ''), need = blank_(g[i]) ? '' : (id && !seen[id] ? id : 'r' + Utilities.getUuid().slice(0, 13));
+    if (need !== id) fix = true;
+    if (need) seen[need] = 1;
+    g[i][7] = need; ids.push([need]);
+  }
+  if (fix) s.getRange(FIRST, 8, ids.length, 1).setValues(ids);
+  return { s: s, g: g, last: last };
+}
+
+function apply_(ops) {
+  var errs = [], txs = [], i;
+  for (i = 0; i < ops.length; i++) {
+    var o = ops[i];
+    try {
+      if (o.t === 'cat') cat_(o.id, o.v); else if (o.t === 'acct') acct_(o.id, o.v);
+      else if (o.t === 'doc') doc_(o.kind, o.id, o.v); else if (o.t === 'tx') txs.push(o);
+    } catch (x) { errs.push({ key: o.key, message: String(x.message || x) }); }
+  }
+  if (!txs.length) return errs;
+  var T = rows_(), at = {}, W = sh_(TR), w = grid_(W, 2, 6), wat = {}, del = [], wdel = [], next = T.last + 1, wnext = w.length;
+  T.g.forEach(function (r, n) { if (r[7]) at[r[7]] = n; });
+  w.forEach(function (r, n) { if (r[0]) wat[r[0]] = n; });
+  txs.forEach(function (o) {
+    try {
+      var v = o.v, n = at[o.id], m = wat[o.id];
+      if (!v || v.k === 'T') { if (n !== undefined) del.push(n); }
+      if (!v || v.k !== 'T') { if (m !== undefined) wdel.push(m); }
+      if (!v) return;
+      if (!/^\d{4}-\d\d-\d\d$/.test(v.d) || !(v.m > 0)) throw new Error('তারিখ বা টাকা ঠিক নেই');
+      if (v.k === 'T') {
+        if (m === undefined) { m = wnext++; wat[o.id] = m; }
+        W.getRange(m + 2, 1, 1, 6).setValues([[o.id, day_(v.d), v.a, v.b, v.m, txt_(v.n)]]);
+        W.getRange(m + 2, 2).setNumberFormat('dd-mmm-yyyy');
+        return;
+      }
+      var want = [v.d, v.k === 'I' ? 'Income' : 'Expense', v.c, v.a, v.m, v.n || ''], row;
+      if (n === undefined) {
+        n = next++; row = n + FIRST; at[o.id] = n;
+        if (row > T.s.getMaxRows()) T.s.insertRowsAfter(T.s.getMaxRows(), 100);
+        T.s.getRange(row, 1, 1, 6).setValues([[day_(v.d), want[1], txt_(v.c), txt_(v.a), v.m, txt_(v.n)]]);
+        T.s.getRange(row, 1).setNumberFormat('dd-mmm-yyyy');
+        T.s.getRange(row, 8).setValue(o.id);
+        if (!T.s.getRange(row, 7).getFormula()) T.s.getRange(FIRST, 7).copyTo(T.s.getRange(row, 7));
+      } else { // only the cells that changed
+        row = n + FIRST; var old = T.g[n], cur = [iso_(old[0]), old[1], old[2], old[3] || 'Unassigned', old[4], String(old[5])];
+        for (var c = 0; c < 6; c++) if (cur[c] !== want[c]) T.s.getRange(row, c + 1).setValue(c === 0 ? day_(v.d) : c === 4 ? v.m : txt_(want[c]));
+      }
+    } catch (x) { errs.push({ key: o.key, message: String(x.message || x) }); }
+  });
+  var desc = function (a, b) { return b - a; };
+  del.sort(desc).forEach(function (n) { T.s.deleteRow(n + FIRST); });
+  wdel.sort(desc).forEach(function (n) { W.deleteRow(n + 2); });
+  return errs;
+}
+function slot_(s, col, from, to, name) { // the row that holds name, or the first empty one
+  var v = s.getRange(from, col, to - from + 1, 1).getValues(), e = 0;
+  for (var i = 0; i < v.length; i++) { if (v[i][0] === name) return { row: from + i, old: true }; if (!e && v[i][0] === '') e = from + i; }
+  if (!e) throw new Error('তালিকায় আর জায়গা নেই: ' + name);
+  return { row: e, old: false };
+}
+function cat_(name, v) {
+  if (v.t) { var s = sh_('Setup'), r = slot_(s, 5, 6, 40, name); if (!r.old) s.getRange(r.row, 5, 1, 2).setValues([[txt_(name), { I: 'Income', E: 'Expense', B: 'Both' }[v.t]]]); }
+  if (v.b !== undefined && (v.b > 0 || !v.t)) { var b = sh_('Budget'), q = slot_(b, 2, 6, 35, name); if (!q.old) b.getRange(q.row, 2).setValue(txt_(name)); b.getRange(q.row, 3).setValue(Number(v.b) || 0); }
+}
+function acct_(name, v) { var s = sh_('Setup'), r = slot_(s, 10, 6, 17, name); if (!r.old) s.getRange(r.row, 10).setValue(txt_(name)); s.getRange(r.row, 11).setValue(Number(v.p) || 0); }
+function doc_(kind, id, v) {
+  var s = sh_(DATA), g = grid_(s, 2, 3), n = -1;
+  g.forEach(function (r, i) { if (r[0] === kind && String(r[1]) === id) n = i; });
+  if (!v) { if (n >= 0) s.deleteRow(n + 2); return; }
+  s.getRange(n < 0 ? g.length + 2 : n + 2, 1, 1, 3).setValues([[kind, id, JSON.stringify(v)]]);
+}
+
+function state_() {
+  var T = rows_(), tx = [], skip = [], cats = {}, accts = {}, docs = {}, i;
+  for (i = 0; i <= T.last; i++) {
+    var r = T.g[i]; if (blank_(r)) continue;
+    var d = iso_(r[0]), k = { Income: 'I', Expense: 'E' }[r[1]], m = r[4];
+    if (!d || !k || typeof m !== 'number' || !(m > 0)) { skip.push(i + FIRST); continue; }
+    tx.push([r[7], d, k, String(r[2] || 'Others'), String(r[3] || 'Unassigned'), '', m, String(r[5])]);
+  }
+  grid_(sh_(TR), 2, 6).forEach(function (r) { var d = iso_(r[1]); if (r[0] && d && r[4] > 0) tx.push([String(r[0]), d, 'T', '', String(r[2]), String(r[3]), r[4], String(r[5])]); });
+  var S = sh_('Setup');
+  S.getRange(6, 5, 35, 2).getValues().forEach(function (r, n) { if (r[0] !== '') cats[r[0]] = { t: { Income: 'I', Expense: 'E' }[r[1]] || 'B', b: 0, o: n }; });
+  S.getRange(6, 10, 12, 2).getValues().forEach(function (r, n) { if (r[0] !== '') accts[r[0]] = { p: Number(r[1]) || 0, o: n }; });
+  sh_('Budget').getRange(6, 2, 30, 2).getValues().forEach(function (r) { if (cats[r[0]]) cats[r[0]].b = Number(r[1]) || 0; });
+  grid_(sh_(DATA), 2, 3).forEach(function (r) { try { (docs[r[0]] = docs[r[0]] || {})[r[1]] = JSON.parse(r[2]); } catch (x) { } });
+  return { ok: true, tx: tx, cats: cats, accts: accts, docs: docs, skip: skip, ai: !!props_().getProperty('GEMINI') };
+}
+
+/* ---- optional AI: reads speech and sentences ---- */
+function ai_(q) {
+  var k = props_().getProperty('GEMINI');
+  if (!k) return { error: 'noai' };
+  var parts = [{ text: String(q.prompt || '') }];
+  if (q.audio) parts.push({ inline_data: { mime_type: 'audio/wav', data: q.audio } });
+  var body = { contents: [{ role: 'user', parts: parts }] };
+  if (q.json) body.generationConfig = { responseMimeType: 'application/json' };
+  var model = props_().getProperty('MODEL') || 'gemini-flash-latest';
+  var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': k }, payload: JSON.stringify(body), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return { error: 'ai', code: r.getResponseCode() };
+  var j = JSON.parse(r.getContentText()), p = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+  return { ok: true, text: p.filter(function (x) { return x.text && !x.thought; }).map(function (x) { return x.text; }).join('') };
+}
