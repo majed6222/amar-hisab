@@ -2,14 +2,15 @@
  * আমার হিসাব: গুগল শিট আর ফোনের অ্যাপের মাঝের সংযোগ।
  * শিটের Extensions > Apps Script-এ পুরোটা বসান। নিয়ম অ্যাপের প্রথম পাতায় আছে।
  */
-var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data', TRASH = 'App Trash', VER = 4;
+var FIRST = 5, TX = 'Transactions', TR = 'App Transfers', DATA = 'App Data', TRASH = 'App Trash', VER = 5;
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('আমার হিসাব')
     .addItem('সংযোগ কোড দেখান', 'showCode')
     .addSeparator()
-    .addItem('১. মাইকের কী বসান (Deepgram, ফ্রি)', 'setEar')
+    .addItem('১. মাইকের কী বসান (Speechmatics, ফ্রি)', 'setMic')
     .addItem('২. বোঝার কী বসান (Groq-এর Qwen, ফ্রি)', 'setHead')
+    .addItem('Deepgram কী বসান (ঐচ্ছিক)', 'setEar')
     .addItem('Gemini কী বসান (ঐচ্ছিক)', 'setAi')
     .addSeparator()
     .addItem('নতুন কোড বানান (পুরনো ফোন বাদ যাবে)', 'newCode')
@@ -43,6 +44,7 @@ function ask_(title, text, prop, test) {
   if (c === 401 || c === 403) { ui.alert('কী-টা কাজ করছে না। পুরোটা কপি হয়েছে কি না দেখে আবার বসান।'); return; }
   props_().setProperty(prop, k); ui.alert(c === 200 ? 'হয়েছে, কী-টা কাজ করছে।' : 'কী রাখা হয়েছে, কিন্তু যাচাই করা যায়নি (' + c + ')। অ্যাপে বলে দেখুন।');
 }
+function setMic() { ask_('Speechmatics API key', 'Speechmatics-এর পোর্টালে API keys পাতা থেকে নেওয়া কী বসান।', 'SPEECHMATICS', function (k) { return call_(SM + '?limit=1', { headers: { Authorization: 'Bearer ' + k } }).code; }); }
 function setEar() { ask_('Deepgram API key', 'console.deepgram.com থেকে নেওয়া কী বসান।', 'DEEPGRAM', function (k) { return call_('https://api.deepgram.com/v1/auth/token', { headers: { Authorization: 'Token ' + k } }).code; }); }
 function setHead() { ask_('Groq API key', 'console.groq.com/keys থেকে নেওয়া কী বসান। শুরু gsk_ দিয়ে।', 'GROQ', function (k) { return call_('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + k } }).code; }); }
 function setAi() { ask_('Gemini API key', 'aistudio.google.com থেকে নেওয়া কী বসান।', 'GEMINI', function (k) { return call_('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': k } }).code; }); }
@@ -250,14 +252,33 @@ function state_() {
   sh_('Budget').getRange(6, 2, 30, 2).getValues().forEach(function (r) { if (cats[r[0]]) cats[r[0]].b = Number(r[1]) || 0; });
   grid_(sh_(DATA), 2, 3).forEach(function (r) { try { (docs[r[0]] = docs[r[0]] || {})[r[1]] = JSON.parse(r[2]); } catch (x) { } });
   var bin = grid_(sh_(TRASH), 2, 9).slice(-50).reverse().map(function (r) { return [String(r[1]), iso_(r[2]), { Income: 'I', Expense: 'E', Transfer: 'T' }[r[3]] || '', String(r[4]), String(r[5]), String(r[6]), r[7], String(r[8])]; }).filter(function (r) { return r[0] && r[1] && r[2]; });
-  return { ok: true, ver: VER, trash: bin, tx: tx, cats: cats, accts: accts, docs: docs, skip: skip, ai: !!(props_().getProperty('GROQ') || props_().getProperty('GEMINI')), mic: !!(props_().getProperty('DEEPGRAM') || props_().getProperty('GEMINI')) };
+  return { ok: true, ver: VER, trash: bin, tx: tx, cats: cats, accts: accts, docs: docs, skip: skip, ai: !!(props_().getProperty('GROQ') || props_().getProperty('GEMINI')), mic: !!(props_().getProperty('SPEECHMATICS') || props_().getProperty('DEEPGRAM') || props_().getProperty('GEMINI')) };
 }
 
 /* ---- optional AI ----
- * Ear: Deepgram turns the recording into words. Head: Qwen on Groq turns the words into records.
+ * Ear: Speechmatics (or Deepgram) turns the recording into words. Head: Qwen on Groq turns the words into records.
  * Gemini can do both, and is used only where the other two have no key. Keys stay here, in Script Properties; the phones never see them. */
 var WORDS = ['টাকা', 'খরচ', 'ইনকাম', 'আদার্স ইনকাম', 'বেতন', 'ট্রান্সপোর্টেশন', 'সিএনজি', 'রিকশা ভাড়া', 'গাড়ি ভাড়া', 'পাঠাও', 'ফুড', 'নাস্তা', 'লাঞ্চ', 'বাজার', 'মেডিসিন', 'ওষুধ', 'ডাক্তার', 'শপিং', 'মোবাইল রিচার্জ', 'ইলেকট্রিসিটি বিল', 'ইন্টারনেট বিল', 'ফুডপান্ডা', 'বিকাশ', 'সিটি ব্যাংক', 'সাউথইস্ট ব্যাংক', 'ক্যাশ', 'আম্মু', 'গতকাল', 'সানডে'];
-function call_(url, opt) { opt.muteHttpExceptions = true; var r = UrlFetchApp.fetch(url, opt), c = r.getResponseCode(), j = null; try { j = JSON.parse(r.getContentText()); } catch (x) { } return { code: c, j: j || {} }; }
+function call_(url, opt) { opt.muteHttpExceptions = true; var r = UrlFetchApp.fetch(url, opt), c = r.getResponseCode(), j = null; try { j = JSON.parse(r.getContentText()); } catch (x) { } return { code: c, j: j || {}, r: r }; }
+/* Speechmatics keeps a finished job for 7 days, so the job is deleted as soon as its words are here. */
+var SM = 'https://eu1.asr.api.speechmatics.com/v2/jobs/';
+function earSm_(key, audio) {
+  var H = { Authorization: 'Bearer ' + key }, own = props_().getProperty('SM_MODEL'), list = own ? [own] : ['melia-1', 'enhanced'], r, id, text;
+  var EN = ['Transportation', 'Food', 'Others', 'Others income', 'Medicine', 'Shopping', 'Salary', 'Mobile recharge', 'CNG', 'Bkash', 'City Bank', 'Southeast Bank', 'Cash', 'taka'];
+  try {
+    for (var i = 0; i < list.length; i++) {
+      var mix = list[i] === 'melia-1', c = { model: list[i], language: mix ? 'multi' : 'bn', additional_vocab: WORDS.concat(mix ? EN : []).map(function (w) { return { content: w }; }) };
+      if (mix) c.language_hints = ['bn', 'en'];
+      r = call_(SM + '?wait=40&format=txt', { method: 'post', headers: H, payload: { config: JSON.stringify({ type: 'transcription', transcription_config: c }), data_file: Utilities.newBlob(Utilities.base64Decode(audio), 'audio/wav', 'a.wav') } });
+      if (r.code !== 400) break; // 400: this model refused the settings, the other one may not
+    }
+    id = r.j.id; if (r.code !== 201 && r.code !== 200) return { error: 'ai', who: 'Speechmatics', code: r.code };
+    if (r.j.status === 'rejected') return { error: 'ai', who: 'Speechmatics', code: 422 };
+    text = r.j.txt;
+    if (typeof text !== 'string') { var t = call_(SM + id + '/transcript?wait=20&format=txt', { headers: H }); if (t.code !== 200) return { error: 'ai', who: 'Speechmatics', code: t.code === 404 ? 504 : t.code }; text = t.r.getContentText('UTF-8'); }
+    return { heard: text.replace(/\s+/g, ' ').trim() };
+  } finally { if (id) try { call_(SM + id + '?force=true', { method: 'delete', headers: H }); } catch (x) { } }
+}
 function ear_(key, audio) {
   var go = function (terms) {
     return call_('https://api.deepgram.com/v1/listen?model=nova-3&language=bn&smart_format=true&mip_opt_out=true' + terms.map(function (w) { return '&keyterm=' + encodeURIComponent(w); }).join(''),
@@ -288,16 +309,16 @@ function gemini_(key, prompt, audio, json) {
   return { ok: true, text: p.filter(function (x) { return x.text && !x.thought; }).map(function (x) { return x.text; }).join('') };
 }
 function ai_(q) {
-  var P = props_(), dg = P.getProperty('DEEPGRAM'), gq = P.getProperty('GROQ'), gm = P.getProperty('GEMINI');
+  var P = props_(), sm = P.getProperty('SPEECHMATICS'), dg = P.getProperty('DEEPGRAM'), gq = P.getProperty('GROQ'), gm = P.getProperty('GEMINI');
   var prompt = String(q.prompt || ''), audio = String(q.audio || ''), ask = String(q.ask || '');
-  if (audio ? !(dg || gm) : !(gq || gm)) return { error: 'noai' };
+  if (audio ? !(sm || dg || gm) : !(gq || gm)) return { error: 'noai' };
   if (prompt.length > 120000 || ask.length > 120000 || audio.length > 3500000) return { error: 'big' };
   var C = CacheService.getScriptCache(), slot = 'ai' + Math.floor(Date.now() / 3600000), used = Number(C.get(slot)) || 0;
   if (used >= 120) return { error: 'ai', code: 429 };
   C.put(slot, String(used + 1), 3700);
   if (!audio) return gq ? head_(gq, prompt, q.json) : gemini_(gm, prompt, '', q.json);
-  if (!dg) return gemini_(gm, prompt, audio, q.json);
-  var h = ear_(dg, audio); if (h.error) return h;
+  if (!sm && !dg) return gemini_(gm, prompt, audio, q.json);
+  var h = sm ? earSm_(sm, audio) : ear_(dg, audio); if (h.error) return h;
   var out = { ok: true, heard: h.heard };
   if (h.heard && ask && gq) { var t = head_(gq, ask.split('[[HEARD]]').join(h.heard), true); if (t.ok) out.text = t.text; else out.head = t.code; }
   return out; // without text, the phone reads the words itself
