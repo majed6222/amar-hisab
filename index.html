@@ -487,7 +487,7 @@ addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','li
 render();
 {const B=$('sync');let k='';
  Store.onStatus((x,d)=>{k=x??k;const n=Store.pending();B.textContent=!Store.linked()?'':k==='busy'?'সিংক হচ্ছে…':k==='key'?'কোড মিলছে না':k==='fail'?'সিংক হয়নি':k==='off'?(n?n+'টি অপেক্ষায়':'অফলাইন'):n?n+'টি অপেক্ষায়':'সিংক আছে';if(k==='key'&&x)toast('সংযোগ কোড বদলে গেছে। হিসাব পাতার সেটিংস থেকে আবার যুক্ত করুন।');if(x==='fail'&&d)toast('সিংক হয়নি: '+d);caps()});
- Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
+ Store.onErrors(l=>toast(`শিটে বসেনি: ${l[0].err.message}। হোম পাতায় রাখা আছে।`));navigator.storage?.persist?.().catch?.(()=>{});B.onclick=()=>Store.sync();
  const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;$('aiT').textContent=ai?'AI চালু আছে।':'AI বন্ধ। শিটের "আমার হিসাব" মেনু থেকে Gemini কী বসালে কথা আরও ভালো বুঝবে, আর iPhone-এর মাইক বাটনও চলবে।'};
  const start=()=>{document.body.classList.remove('setup');caps();
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
