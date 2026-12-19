@@ -227,4 +227,17 @@ test('sums said out loud become one entry, worked out by the app', () => {
   for (const [e, v] of [['450+210', 660], ['3*50', 150], ['(100+50)*2', 300], ['500-50', 450], ['100/3', 33.33], ['3×50', 150], ['', null], ['1+', null], ['alert(1)', null], ['1/0', null], ['2**9', null], ['450+210;x', null]]) assert.equal(P.calc(e), v, e);
 });
 
+test('works with another person\'s own list of accounts', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
+  const cfg = { cats: { Food: E, Transportation: E, Family: E, Others: { t: 'B' } }, accts: { Bank: {}, Bkash: {}, Nagad: {}, Cash: {} }, set: { defE: 'Cash', defI: 'Bank' } };
+  const read = s => P.read(s, cfg, new Date(2026, 11, 17)).map(t => [t.k + t.m, t.c, t.a].join('/')).join(' + ');
+  assert.equal(read('ফুড ৩০০ টাকা ব্যাংক থেকে'), 'E300/Food/Bank'); assert.equal(read('Food 300 taka Nagad'), 'E300/Food/Nagad');
+  assert.equal(read('আদার্স ইনকাম ৫০০ টাকা'), 'I500/Others/Bank'); assert.equal(read('ফ্যামিলি ২০০ টাকা বিকাশে'), 'E200/Family/Bkash');
+  const defs = new Function('NOA', html.match(/const defs=[\s\S]*?\};\n/)[0] + 'return defs')('Unassigned'), L = (...a) => Object.fromEntries(a.map((n, o) => [n, { o }]));
+  assert.deepEqual(defs({ accts: L('City Bank', 'Bkash', 'Cash', 'Unassigned') }), { defE: 'Cash', defI: 'City Bank' });
+  assert.deepEqual(defs({ accts: L('Bank', 'Bkash', 'Cash', 'Unassigned') }), { defE: 'Cash', defI: 'Bank' });
+  assert.deepEqual(defs({ accts: L('Unassigned', 'DBBL'), set: { defI: 'Gone' } }), { defE: 'DBBL', defI: 'DBBL' });
+  assert.deepEqual(defs({ accts: L('City Bank', 'Cash', 'Unassigned'), set: { defE: 'Unassigned', defI: 'Cash' } }), { defE: 'Unassigned', defI: 'Cash' });
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();
