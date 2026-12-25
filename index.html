@@ -45,6 +45,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
 #big{font-size:clamp(46px,13vw,84px);font-weight:700;line-height:1.02;letter-spacing:-.03em}
 #ccy{appearance:none;-webkit-appearance:none;font:inherit;font-size:15px;font-weight:700;color:inherit;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23777' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;border:1.5px solid currentColor;border-radius:999px;padding:6px 32px 6px 14px;min-height:40px;max-width:46vw;cursor:pointer}
 #ccy option,#ccy optgroup{color:initial;background:initial}
+.seg{display:inline-flex;margin-top:12px;border:1.5px solid currentColor;border-radius:999px;overflow:hidden}.seg button{font:inherit;font-size:15px;font-weight:700;color:inherit;background:transparent;border:0;padding:6px 18px;min-height:38px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--mk);color:var(--mint)}
 #trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
 #trio b{display:block;font-size:clamp(17px,4.8vw,24px);line-height:1.2}
 #use{height:10px;border-radius:5px;background:color-mix(in srgb,var(--mk) 16%,transparent);margin-top:16px;overflow:hidden}#use i{display:block;height:100%;background:var(--mk)}
@@ -77,7 +78,8 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
  <div class="row sp"><div class="row"><h1 style="font-size:20px;line-height:1.15"><span class="nm">আমার</span><br>হিসাব</h1><button id="sync" aria-live="polite"></button></div>
   <div class="row" style="gap:0"><button class="ar" id="prev" aria-label="আগের মাস">‹</button><span id="mon"></span><button class="ar" id="next" aria-label="পরের মাস">›</button></div></div>
  <div id="sum">
- <div class="row sp" style="margin-top:8px;gap:10px"><p>এই মাসে মোট খরচ</p><select id="ccy" aria-label="কোন মুদ্রায় দেখাবে"><option value="BDT">৳ BDT</option></select></div>
+ <div class="seg" role="group" aria-label="মাস না বছর"><button data-per="m">মাস</button><button data-per="y">বছর</button></div>
+ <div class="row sp" style="margin-top:8px;gap:10px"><p id="sumL">এই মাসে মোট খরচ</p><select id="ccy" aria-label="কোন মুদ্রায় দেখাবে"><option value="BDT">৳ BDT</option></select></div>
  <div id="big" class="num">—</div>
  <div id="trio"></div>
  <p id="ccyT" class="sm" style="margin-top:8px" hidden></p>
@@ -111,7 +113,7 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
  <section id="prob" hidden></section>
  <section id="due" hidden></section>
  <div class="two">
-  <section><h2>দিনে দিনে খরচ</h2><p class="dim sm" id="dayT"></p><div id="days"></div><div class="row sp dim sm"><span>1</span><span id="dayE"></span></div></section>
+  <section><h2 id="dayH">দিনে দিনে খরচ</h2><p class="dim sm" id="dayT"></p><div id="days"></div><div class="row sp dim sm"><span id="dayS">1</span><span id="dayE"></span></div></section>
   <section><div class="row sp"><h2>কোথায় গেল</h2><button class="lnk" data-tab="budget">বাজেট</button></div><div id="topc"></div></section>
   <section><div class="row sp"><h2>শেষ লেনদেন</h2><button class="lnk" data-tab="list">সব দেখুন</button></div><div id="last"></div></section>
   <section><h2>নজর দিন</h2><div id="ins"></div></section>
@@ -394,6 +396,7 @@ const nf=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}),tk=n=>(n<0?'�
 const MN=['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'],WN=['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'];
 const today=()=>P.iso(new Date()),D=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)},mName=k=>MN[+k.slice(5)-1]+' '+k.slice(0,4),dName=s=>{const d=D(s);return d.getDate()+' '+MN[d.getMonth()]+(s.slice(0,4)===today().slice(0,4)?'':' '+s.slice(0,4))},shift=(k,n)=>P.iso(new Date(+k.slice(0,4),+k.slice(5)-1+n,1)).slice(0,7);
 const KN={E:'খরচ',I:'আয়',T:'ট্রান্সফার'},NOA='Unassigned';
+let per=(()=>{try{return localStorage.getItem('per')==='y'?'y':'m'}catch{return'm'}})();
 let db,sample,dict,dl,tx=[],byId={},cfg=null,ready=false,cur=today().slice(0,7),year=+cur.slice(0,4),tab='home',shown=80,col={goals:[],debts:[],recur:[]};
 const an=a=>a===NOA?'হিসাব বলা নেই':a;
 
@@ -428,7 +431,7 @@ function dups(){const g={};for(const t of tx)if(t.m>=300)(g[[t.d,t.k,t.c,t.a,t.m
 const row=(t,dt)=>`<button class="tx" data-tx="${esc(t.id)}"><b>${esc(t.k==='T'?an(t.a)+' → '+an(t.b):t.c)}</b><span class="num ${t.k==='I'?'inc':''}">${t.k==='I'?'+':''}${tk(t.m)}</span><span class="dim sm">${[dt&&dName(t.d),t.k==='T'?'ট্রান্সফার':an(t.a),t.n].filter(Boolean).map(esc).join(' · ')}</span></button>`;
 const bar=(n,v,max,r,at='',over)=>`<button class="hb" ${at}><span class="row sp"><span>${esc(n)}</span><span class="num">${r}</span></span><u><i class="${over?'over':''}" style="width:${Math.min(100,max?v/max*100:0)}%"></i></u></button>`;
 function render(){brand();
- $('mon').textContent=mName(cur);$('sum').hidden=tab!=='home';$('say').hidden=tab!=='home';
+ const YR=per==='y'&&tab==='home';$('mon').textContent=YR?year+' সাল':mName(cur);$('prev').setAttribute('aria-label',YR?'আগের বছর':'আগের মাস');$('next').setAttribute('aria-label',YR?'পরের বছর':'পরের মাস');for(const b of document.querySelectorAll('[data-per]'))b.setAttribute('aria-pressed',b.dataset.per===per);$('sum').hidden=tab!=='home';$('say').hidden=tab!=='home';
  for(const b of document.querySelectorAll('#nav button'))b.toggleAttribute('aria-current',false),b.dataset.tab===tab&&b.setAttribute('aria-current','page');
  for(const v of document.querySelectorAll('.view'))v.classList.toggle('on',v.id==='v-'+tab);
  if(!ready||!cfg)return;({home,list,budget,report,more})[tab]()}
@@ -437,21 +440,23 @@ const unpack=r=>r&&{d:r[0],k:r[1],c:r[2],a:r[3],b:r[4],m:r[5],n:r[6]};
 function problems(){const l=Store.problems();$('prob').hidden=!l.length;$('prob').innerHTML='<h2>শিটে বসেনি</h2><p class="dim sm">এগুলো এই ফোনে রাখা আছে, হারায়নি।</p>'+l.map(o=>{const K=`data-key="${esc(o.key)}"`,c=o.err.kind==='conflict',x=o.t==='tx';return`<div class="note"><p><b>${esc(o.err.message)}</b></p>${x?`<p class="sm">এই ফোনে: ${esc(say(o.v))}</p>`:`<p class="sm">${esc(o.id)}</p>`}${c?`<p class="sm">শিটে: ${esc(say(unpack(o.err.cur)))}</p>`:''}<div class="row wr">${c?`<button class="pri" data-fix="mine" ${K}>এই ফোনেরটা রাখুন</button><button class="sec" data-fix="drop" ${K}>শিটেরটা রাখুন</button>`:`<button class="pri" data-fix="retry" ${K}>আবার চেষ্টা</button>${x&&o.v?`<button class="lnk" data-tx="${esc(o.id)}">বদলান</button>`:''}<button class="lnk" data-fix="drop" ${K}>বাদ দিন</button>`}</div></div>`}).join('')}
 function home(){
  problems();
- const l=inM(cur),e=sum(l,'E'),i=sum(l,'I'),B=Object.values(cfg.cats).reduce((s,c)=>s+(c.b||0),0),nd=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),now=today(),isNow=now.startsWith(cur),left=isNow?nd-+now.slice(8)+1:0;
+ const Y=per==='y',l=inM(Y?String(year):cur),e=sum(l,'E'),i=sum(l,'I'),B=Object.values(cfg.cats).reduce((s,c)=>s+(c.b||0),0),nd=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),now=today(),isNow=!Y&&now.startsWith(cur),left=isNow?nd-+now.slice(8)+1:0;
+ $('sumL').textContent=Y?(String(year)===now.slice(0,4)?'এই বছরে মোট খরচ':year+' সালে মোট খরচ'):'এই মাসে মোট খরচ';
  {const c=showC(),r=FX.rate(c),T=$('ccyT');if($('ccy').value!==c)$('ccy').value=c;T.hidden=c==='BDT';if(c!=='BDT')T.textContent=`আনুমানিক, ${FX.date()} তারিখের রেটে। ১ ${c} = ${r>=1?r.toFixed(2):r.toFixed(4)} টাকা।`}
  $('big').textContent=mny(e);
  $('trio').innerHTML=[['আয়',mny(i)],['হাতে রইল',mny(i-e)],['জমার হার',i?Math.round((i-e)/i*100)+'%':'—']].map(a=>`<div><span class="sm">${a[0]}</span><b class="num">${a[1]}</b></div>`).join('');
- $('use').firstElementChild.style.width=Math.min(100,B?e/B*100:0)+'%';
- $('useT').textContent=B?`বাজেট ${tk(B)}, খরচ হয়েছে ${Math.round(e/B*100)}%`+(left?e<B?`। বাকি ${left} দিনে দিনে ${tk(Math.floor((B-e)/left))} করে চলবে`:'। বাজেট পার হয়ে গেছে':''):'';
- const ds=Array(nd).fill(0);l.forEach(t=>{if(t.k==='E')ds[+t.d.slice(8)-1]+=t.m});const mx=Math.max(...ds),hi=ds.indexOf(mx);
- $('days').innerHTML=ds.map((v,n)=>`<i class="${n===hi&&mx?'t':''}" style="height:${mx?v/mx*100:0}%" title="${n+1}: ${tk(v)}"></i>`).join('');$('dayE').textContent=nd;
- $('dayT').textContent=mx?`সবচেয়ে বেশি ${hi+1} তারিখে, ${tk(mx)}`:'এই মাসে এখনো কোনো খরচ নেই';
+ $('use').firstElementChild.style.width=Math.min(100,B?e/B/(Y?12:1)*100:0)+'%';
+ $('useT').textContent=Y?(B?`বছরের বাজেট (মাসে ${tk(B)} × ১২) ${tk(B*12)}, খরচ হয়েছে ${Math.round(e/B/12*100)}%`:''):B?`বাজেট ${tk(B)}, খরচ হয়েছে ${Math.round(e/B*100)}%`+(left?e<B?`। বাকি ${left} দিনে দিনে ${tk(Math.floor((B-e)/left))} করে চলবে`:'। বাজেট পার হয়ে গেছে':''):'';
+ const ds=Array(Y?12:nd).fill(0);l.forEach(t=>{if(t.k==='E')ds[+(Y?t.d.slice(5,7):t.d.slice(8))-1]+=t.m});const mx=Math.max(...ds),hi=ds.indexOf(mx);$('dayH').textContent=Y?'মাসে মাসে খরচ':'দিনে দিনে খরচ';$('dayS').textContent=Y?MN[0]:'1';
+ $('days').innerHTML=ds.map((v,n)=>`<i class="${n===hi&&mx?'t':''}" style="height:${mx?v/mx*100:0}%" title="${Y?MN[n]:n+1}: ${tk(v)}"></i>`).join('');$('dayE').textContent=Y?MN[11]:nd;
+ $('dayT').textContent=mx?Y?`সবচেয়ে বেশি ${MN[hi]} মাসে, ${tk(mx)}`:`সবচেয়ে বেশি ${hi+1} তারিখে, ${tk(mx)}`:Y?'এই বছরে কোনো খরচ নেই':'এই মাসে এখনো কোনো খরচ নেই';
  if(!(Store.info().ver>=6))setTimeout(()=>{if($('ins')&&!$('old'))$('ins').insertAdjacentHTML('afterbegin','<div class="note" id="old"><p>শিটের স্ক্রিপ্ট পুরোনো। নতুনটা বসালে ফ্রি উন্নত মাইক চালু করা যাবে।</p><button class="lnk" data-script>নতুন স্ক্রিপ্ট কপি করুন</button></div>')});
  const g=group(l);$('topc').innerHTML=g.slice(0,6).map(([c,v])=>bar(c,v,g[0][1],tk(v)+` · ${Math.round(v/e*100)}%`,`data-cat="${esc(c)}"`)).join('')||'<p class="dim">কিছু নেই</p>';
  $('last').innerHTML=l.slice(0,6).map(t=>row(t,1)).join('')||'<p class="dim">এই মাসে কিছু লেখা হয়নি। ওপরে বলে শুরু করুন।</p>';
  const ins=[],un=tx.filter(t=>t.a===NOA).length,du=dups();
- for(const[c,v]of g){const b=cfg.cats[c]?.b;if(b&&v>b)ins.push([`${c}: বাজেটের চেয়ে ${tk(v-b)} বেশি খরচ হয়েছে।`,`data-cat="${esc(c)}"`,'দেখুন'])}
- const pm=inM(shift(cur,-1)),day=isNow?+now.slice(8):31,pe=sum(pm.filter(t=>+t.d.slice(8)<=day),'E');if(pe&&e)ins.push([`গত মাসের ${isNow?'এই সময়ের':''} তুলনায় খরচ ${tk(Math.abs(e-pe))} ${e<pe?'কম':'বেশি'}।`]);
+ for(const[c,v]of Y?[]:g){const b=cfg.cats[c]?.b;if(b&&v>b)ins.push([`${c}: বাজেটের চেয়ে ${tk(v-b)} বেশি খরচ হয়েছে।`,`data-cat="${esc(c)}"`,'দেখুন'])}
+ if(Y){const md=String(year)===now.slice(0,4)?now.slice(4):'-12-31',pe=sum(inM(String(year-1)).filter(t=>t.d.slice(4)<=md),'E');if(pe&&e)ins.push([`${year-1} সালের ${md==='-12-31'?'':'এই সময়ের '}তুলনায় খরচ ${tk(Math.abs(e-pe))} ${e<pe?'কম':'বেশি'}।`])}
+ else{const pm=inM(shift(cur,-1)),day=isNow?+now.slice(8):31,pe=sum(pm.filter(t=>+t.d.slice(8)<=day),'E');if(pe&&e)ins.push([`গত মাসের ${isNow?'এই সময়ের':''} তুলনায় খরচ ${tk(Math.abs(e-pe))} ${e<pe?'কম':'বেশি'}।`])}
  const oth=g.find(a=>a[0]==='Others');if(oth&&oth[1]/e>.3)ins.push([`খরচের ${Math.round(oth[1]/e*100)}% "Others"-এ। কারণ বলে দিলে কোথায় যাচ্ছে পরিষ্কার হবে।`,'data-cat="Others"','দেখুন']);
  const fu=tx.filter(t=>t.d>now)[0];if(fu)ins.push([`${dName(fu.d)} তারিখে ${tk(fu.m)} (${fu.c}) লেখা আছে, কিন্তু সেই দিন এখনো আসেনি।`,`data-tx="${esc(fu.id)}"`,'তারিখ ঠিক করুন']);
  const sk=Store.info().skip||[];if(sk.length)ins.push([`শিটের ${sk.length}টি সারি পড়া যায়নি (সারি ${sk.slice(0,5).join(', ')}): তারিখ, ধরন বা টাকা ঠিক নেই।`]);
@@ -654,7 +659,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  else if(d.acc)ask(an(d.acc),F('শুরুর ব্যালেন্স (অ্যাপে হিসাব শুরুর আগের টাকা)','p',cfg.accts[d.acc]?.p||0,'text','autocomplete="off"')+'<button type="button" class="lnk" id="seeA">এই হিসাবের লেনদেন দেখুন</button>',o=>{const v=+P.digits(o.p);if(!isFinite(v))return'অঙ্ক ঠিক করে লিখুন।';setCfg({accts:{[d.acc]:{p:v}}})}),$('seeA').onclick=()=>{dlg.close();filt({a:d.acc,s:'a'})};
  else if(d.add)item(d.add);else if(d.col)item(d.col,col[d.col].find(x=>x.id===d.id));
  else if(d.pay){const r=col.recur.find(x=>x.id===d.pay);b.disabled=true;const t={id:newId(),k:'E',m:+r.m,c:r.c,a:r.a,b:'',d:today(),n:r.name};save([t]).then(ok=>{if(!ok)return b.disabled=false;const L=r.last||'';patch('recur/'+r.id,{last:t.d.slice(0,7)}).catch(()=>{});toast('হিসাবে বসেছে',()=>{save([{...t,x:1}]);patch('recur/'+r.id,{last:L}).catch(()=>{})})})}});
-$('prev').onclick=()=>{cur=shift(cur,-1);render()};$('next').onclick=()=>{cur=shift(cur,1);render()};
+const step=n=>{if(per==='y'&&tab==='home'){year+=n;cur=year+cur.slice(4)}else{cur=shift(cur,n);year=+cur.slice(0,4)}render()};$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+for(const b of document.querySelectorAll('[data-per]'))b.onclick=()=>{per=b.dataset.per;try{localStorage.setItem('per',per)}catch{}if(per==='y')year=+cur.slice(0,4);render()};
 $('yp').onclick=()=>{year--;render()};$('yn').onclick=()=>{year++;render()};
 for(const i of['q','fS','fK','fC','fA'])$(i).addEventListener('input',()=>{shown=80;if(cfg)list()});$('more').onclick=()=>{shown+=100;list()};
 $('xfer').onclick=()=>cfg&&edit({k:'T',a:accts().find(x=>x!==NOA&&x!=='Cash'),b:'Cash'});
