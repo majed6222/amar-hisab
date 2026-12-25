@@ -43,6 +43,8 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
 #mon{font-weight:600;font-size:17px;min-width:108px;text-align:center}
 .ar{font-size:22px;width:40px;padding:0}
 #big{font-size:clamp(46px,13vw,84px);font-weight:700;line-height:1.02;letter-spacing:-.03em}
+#ccy{appearance:none;-webkit-appearance:none;font:inherit;font-size:15px;font-weight:700;color:inherit;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23777' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;border:1.5px solid currentColor;border-radius:999px;padding:6px 32px 6px 14px;min-height:40px;max-width:46vw;cursor:pointer}
+#ccy option,#ccy optgroup{color:initial;background:initial}
 #trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
 #trio b{display:block;font-size:clamp(17px,4.8vw,24px);line-height:1.2}
 #use{height:10px;border-radius:5px;background:color-mix(in srgb,var(--mk) 16%,transparent);margin-top:16px;overflow:hidden}#use i{display:block;height:100%;background:var(--mk)}
@@ -75,9 +77,10 @@ body.setup>:not(#setup,dialog,#toast,script,style){display:none}body.setup{paddi
  <div class="row sp"><div class="row"><h1 style="font-size:20px;line-height:1.15"><span class="nm">আমার</span><br>হিসাব</h1><button id="sync" aria-live="polite"></button></div>
   <div class="row" style="gap:0"><button class="ar" id="prev" aria-label="আগের মাস">‹</button><span id="mon"></span><button class="ar" id="next" aria-label="পরের মাস">›</button></div></div>
  <div id="sum">
- <p style="margin-top:8px">এই মাসে মোট খরচ</p>
+ <div class="row sp" style="margin-top:8px;gap:10px"><p>এই মাসে মোট খরচ</p><select id="ccy" aria-label="কোন মুদ্রায় দেখাবে"><option value="BDT">৳ BDT</option></select></div>
  <div id="big" class="num">—</div>
  <div id="trio"></div>
+ <p id="ccyT" class="sm" style="margin-top:8px" hidden></p>
  <div id="use"><i style="width:0"></i></div><p id="useT" class="sm" style="margin-top:6px"></p></div>
 </div></header>
 <div id="say"><div class="wrap">
@@ -435,8 +438,9 @@ function problems(){const l=Store.problems();$('prob').hidden=!l.length;$('prob'
 function home(){
  problems();
  const l=inM(cur),e=sum(l,'E'),i=sum(l,'I'),B=Object.values(cfg.cats).reduce((s,c)=>s+(c.b||0),0),nd=new Date(+cur.slice(0,4),+cur.slice(5),0).getDate(),now=today(),isNow=now.startsWith(cur),left=isNow?nd-+now.slice(8)+1:0;
- $('big').textContent=tk(e);
- $('trio').innerHTML=[['আয়',tk(i)],['হাতে রইল',tk(i-e)],['জমার হার',i?Math.round((i-e)/i*100)+'%':'—']].map(a=>`<div><span class="sm">${a[0]}</span><b class="num">${a[1]}</b></div>`).join('');
+ {const c=showC(),r=FX.rate(c),T=$('ccyT');if($('ccy').value!==c)$('ccy').value=c;T.hidden=c==='BDT';if(c!=='BDT')T.textContent=`আনুমানিক, ${FX.date()} তারিখের রেটে। ১ ${c} = ${r>=1?r.toFixed(2):r.toFixed(4)} টাকা।`}
+ $('big').textContent=mny(e);
+ $('trio').innerHTML=[['আয়',mny(i)],['হাতে রইল',mny(i-e)],['জমার হার',i?Math.round((i-e)/i*100)+'%':'—']].map(a=>`<div><span class="sm">${a[0]}</span><b class="num">${a[1]}</b></div>`).join('');
  $('use').firstElementChild.style.width=Math.min(100,B?e/B*100:0)+'%';
  $('useT').textContent=B?`বাজেট ${tk(B)}, খরচ হয়েছে ${Math.round(e/B*100)}%`+(left?e<B?`। বাকি ${left} দিনে দিনে ${tk(Math.floor((B-e)/left))} করে চলবে`:'। বাজেট পার হয়ে গেছে':''):'';
  const ds=Array(nd).fill(0);l.forEach(t=>{if(t.k==='E')ds[+t.d.slice(8)-1]+=t.m});const mx=Math.max(...ds),hi=ds.indexOf(mx);
@@ -540,6 +544,15 @@ const FX=(()=>{const K='fx',U=['https://cdn.jsdelivr.net/npm/@fawazahmed0/curren
  /* waits only on a phone that has never had rates; otherwise the old ones are used and new ones come in the background */
  const need=()=>d?(get(),Promise.resolve()):get();
  return{get,need,rate:c=>window.__fx?.[c]||0,date:()=>d?.date||''}})();
+/* Showing the month's totals in another currency. Only the display changes: the sheet and the budgets stay in taka. */
+const TOPC=['USD','EUR','GBP','INR','SAR','AED','MYR','KWD','QAR','OMR','SGD','CAD','AUD','JPY','CNY'];
+const showC=()=>{let c='BDT';try{c=localStorage.getItem('show')||'BDT'}catch{}return c==='BDT'||FX.rate(c)?c:'BDT'};
+const mny=n=>{const c=showC();if(c==='BDT')return tk(n);const v=n/FX.rate(c);try{return new Intl.NumberFormat('en-US',{style:'currency',currency:c,currencyDisplay:'narrowSymbol',maximumFractionDigits:Math.abs(v)>=100?0:2}).format(v).replace('-','−')}catch{return (v<0?'−':'')+c+' '+nf.format(Math.abs(Math.round(v*100)/100))}};
+function fillCcy(){const s=$('ccy'),R=window.__fx||{};let names=null;try{names=new Intl.DisplayNames(['bn'],{type:'currency'})}catch{}
+ let all=Object.keys(R).filter(c=>/^[A-Z]{3}$/.test(c)&&c!=='BDT');try{const ok=new Set(Intl.supportedValuesOf('currency'));all=all.filter(c=>ok.has(c))}catch{}
+ const nm=c=>{let x='';try{x=names?.of(c)||''}catch{}return x&&x!==c?x:''},op=c=>`<option value="${c}">${c}${nm(c)?' · '+esc(nm(c)):''}</option>`,top=TOPC.filter(c=>all.includes(c));
+ s.innerHTML='<option value="BDT">৳ BDT · বাংলাদেশি টাকা</option>'+(top.length?`<optgroup label="বেশি দরকারি">${top.map(op).join('')}</optgroup><optgroup label="সব মুদ্রা">${all.filter(c=>!top.includes(c)).sort((a,b)=>(nm(a)||a).localeCompare(nm(b)||b,'bn')).map(op).join('')}</optgroup>`:'');
+ s.value=showC();if(!s.value)s.value='BDT'}
 function clean(x){const k={expense:'E',income:'I',transfer:'T'}[x?.type],ex=String(x?.calc||''),cv=/[+\-*/×]/.test(ex)?P.calc(ex):null;let m=Number(x?.amount),off=false;if(cv>0){off=Math.abs(cv-m)>.01;m=cv}const cu=String(x?.currency||'').trim().toUpperCase();let fxn='';if(/^[A-Z]{3}$/.test(cu)&&cu!=='BDT'&&m>0){const r=FX.rate(cu);fxn=r?`[${m} ${cu} × ${+r.toFixed(2)}]`:`[${m} ${cu}, রেট পাওয়া যায়নি]`;if(r)m=Math.round(m*r);off=true}
  if(!k||!(m>0)||!isFinite(m))return null;const A=accts(),a=A.includes(x.account)?x.account:k==='I'?cfg.set.defI:cfg.set.defE;let d=String(x.date||''),u=!!x.unsure||off;if(!/^\d{4}-\d\d-\d\d$/.test(d)||P.iso(D(d))!==d){d=today();u=true}if(d>today())u=true;let c=k==='T'?'':x.category;if(k!=='T'&&!cats(k).includes(c)){c='Others';u=true}const b=k==='T'?x.to:'';if(k==='T'&&(!A.includes(b)||a===b))return null;return{k,m:Math.round(m*100)/100,c,a,b,d,n:[P.bn(x.note).slice(0,300),cv>0?P.how(ex):'',fxn].filter(Boolean).join(' | '),unsure:u}}
 async function go(){const s=$('txt').value.trim();if(!s){hint('আগে কিছু বলুন বা লিখুন।');return}if(busy)return;if(!ready||!cfg){hint('ডেটা খুলছে, একটু পরে আবার চাপুন।');return}
@@ -649,7 +662,7 @@ $('bulk').onclick=()=>{const l=hits.filter(t=>t.a===NOA).map(raw);ask(`${l.lengt
 const add=(t,h,f)=>ask(t,h,o=>{const n=o.n.trim().replace(/\s+/g,' ');if(!n||/^__/.test(n))return'নাম দিন।';if(cfg.cats[n]&&f==='cats'||cfg.accts[n]&&f==='accts')return'এই নাম আগে থেকেই আছে।';const O=Math.max(0,...Object.values(cfg[f]).map(x=>x.o))+1;setCfg({[f]:{[n]:f==='cats'?{t:o.t,b:amt(o.b),o:O}:{p:+P.digits(o.p)||0,o:O}}})});
 $('addC').onclick=()=>cfg&&add('নতুন ক্যাটাগরি',F('নাম','n')+'<label>কোথায় লাগবে<select name="t"><option value="E">খরচ</option><option value="I">আয়</option><option value="B">দুটোতেই</option></select></label>'+F('মাসের বাজেট','b','','text',NUM),'cats');
 $('addA').onclick=()=>cfg&&add('নতুন হিসাব',F('নাম','n')+F('শুরুর ব্যালেন্স','p',0),'accts');
-for(const i of['defE','defI'])$(i).onchange=e=>setCfg({set:{[i]:e.target.value}});$('own').onchange=e=>{const n=e.target.value.trim().replace(/\s+/g,' ').slice(0,24);try{localStorage.setItem('name',n)}catch{}setCfg({set:{name:n}})};$('dir').onchange=e=>setCfg({set:{direct:e.target.checked?1:0}});
+for(const i of['defE','defI'])$(i).onchange=e=>setCfg({set:{[i]:e.target.value}});$('ccy').onchange=e=>{try{localStorage.setItem('show',e.target.value)}catch{}render()};$('own').onchange=e=>{const n=e.target.value.trim().replace(/\s+/g,' ').slice(0,24);try{localStorage.setItem('name',n)}catch{}setCfg({set:{name:n}})};$('dir').onchange=e=>setCfg({set:{direct:e.target.checked?1:0}});
 $('csv').onclick=async()=>{const q=s=>{s=String(s);if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'},out=[['Date','Type','Category','Payment method','Amount','Notes'],...[...hits].reverse().map(t=>[t.d,{E:'Expense',I:'Income',T:'Transfer'}[t.k],t.c,t.k==='T'?t.a+' -> '+t.b:t.a,t.m,t.n])].map(r=>r.map(q).join(',')).join('\r\n');try{await dl.save({filename:`hisab-${$('fS').value==='a'?'all':cur}.csv`,data:'\ufeff'+out})}catch(e){toast('ফাইল নামানো হয়নি')}};
 addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','list','budget','report','more'].includes(t)&&t!==tab)goTab(t)});
 
@@ -662,7 +675,7 @@ render();
  /* a name typed on this phone goes to the sheet once, and only if the sheet has none yet */
  const nameUp=()=>{try{if(cfg&&localStorage.getItem('nameUp')){const n=localStorage.getItem('name');localStorage.removeItem('nameUp');if(n&&cfg.set.name===undefined)setCfg({set:{name:n}})}}catch{}};
  const caps=()=>{const ai=!!Store.info().ai;if(ai){sample=async(p)=>({text:await Store.ai({prompt:p})});sample.json=async p=>{const t=await Store.ai({prompt:p,json:true});return JSON.parse(t.replace(/^```(?:json)?|```$/g,'').trim())}}else sample=null;dict=Voice.ok()?Voice:null;const mic=Recorder.ok();$('lng').hidden=!Voice.live()||mic;$('aiT').textContent=`উন্নত মাইক: ${mic?'চালু':'বন্ধ'}। বোঝার AI: ${ai?'চালু':'বন্ধ'}।`+(mic&&ai?'':' শিটের "আমার হিসাব" মেনু থেকে কী বসালে দুই ফোনেই চালু হবে।')+(Store.info().left?` ${Store.info().left}টি পুরোনো রেকর্ডিং Speechmatics থেকে মোছা বাকি, নিজে থেকে আবার চেষ্টা হবে।`:'')};
- const start=()=>{document.body.classList.remove('setup');caps();FX.get();
+ const start=()=>{document.body.classList.remove('setup');caps();fillCcy();FX.get().then(()=>{fillCcy();if(ready)render()});
   Voice.onPartial(({text})=>{if(on)$('txt').value=(base+(text?' '+text:'')).trimStart()});Voice.onFinal(({text})=>{base=(base+text).trimStart();$('txt').value=base;keep()});
   Voice.onState(({state,reason})=>{on=state==='listening'||state==='starting';$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'থামান':'বলে হিসাব দিন');if(on)hint('শুনছি… থেমে থেমে বলতে পারেন। শেষ হলে মাইক চাপুন।');else if(state==='finishing')hint('কথা লেখা হচ্ছে…');else if(reason==='viewer_stopped')go();else if(reason==='upstream_error')hint('কথা বোঝা যায়নি, আবার বলুন।')});
   dl={save:async({filename,data})=>{const f=new File([data],filename,{type:'text/csv'});if(/iP(hone|ad)/.test(navigator.userAgent)&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')throw e});const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}};$('csv').hidden=false;
