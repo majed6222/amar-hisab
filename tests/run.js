@@ -240,4 +240,14 @@ test('works with another person\'s own list of accounts', () => {
   assert.deepEqual(defs({ accts: L('City Bank', 'Cash', 'Unassigned'), set: { defE: 'Unassigned', defI: 'Cash' } }), { defE: 'Unassigned', defI: 'Cash' });
 });
 
+test('money said in another currency becomes taka at the day\'s rate', () => {
+  const m = { exports: {} }; new Function('module', html.match(/<script id="parser">([\s\S]*?)<\/script>/)[1])(m); const E = { t: 'E' }, P = m.exports;
+  const base = { cats: { Food: E, Shopping: E, Others: { t: 'B' } }, accts: { Cash: {}, Bkash: {} }, set: { defE: 'Cash', defI: 'Cash' } };
+  const read = (s, fx) => P.read(s, { ...base, fx }, new Date(2026, 11, 25)).map(t => [t.k + t.m, t.c, t.n, t.unsure ? '?' : ''].join('/')).join(' + '), R = { USD: 124.89, SAR: 33.3 };
+  assert.equal(read('লাঞ্চ ২০ ডলার', R), 'E2498/Food/লাঞ্চ | [20 USD × 124.89]/?'); assert.equal(read('শপিং বিশ ডলার', R), 'E2498/Shopping/[20 USD × 124.89]/?');
+  assert.equal(read('Shopping 15 dollars', R), 'E1873/Shopping/[15 USD × 124.89]/?'); assert.equal(read('ফুড ৫০ রিয়াল আর রিকশা ৮০ টাকা', R).split(' + ')[0], 'E1665/Food/[50 SAR × 33.3]/?');
+  assert.match(read('কেক ২ পাউন্ড ১২০০ টাকা', R), /^E1200\/Food\/[^+]*$/);
+  assert.equal(read('লাঞ্চ ২০ ডলার', null), 'E20/Food/লাঞ্চ | [20 USD, রেট পাওয়া যায়নি]/?'); assert.equal(read('ফুড ৩০০ টাকা', R), 'E300/Food//');
+});
+
 (async () => { let bad = 0; for (const [n, f] of tests) try { const x = await f(); console.log('ok   ' + n + (x ? ' (' + x + ')' : '')); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + String(e.stack).split('\n').slice(0, 12).join('\n     ')); } console.log(`\n${tests.length - bad}/${tests.length} passed`); process.exit(bad ? 1 : 0); })();
